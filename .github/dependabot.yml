@@ -15,6 +15,10 @@ updates:
     groups:
       xunit:
         patterns: ["xunit*"]
+    ignore:
+      # NAudio 3 renames WaveInEvent/WaveOutEvent; moving to it is a code change, not a dependency bump.
+      - dependency-name: NAudio
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
