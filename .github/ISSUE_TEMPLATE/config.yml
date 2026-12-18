@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://github.com/Lordymine/piloto/security/advisories/new
+    about: Never report security flaws in a public issue. Use the private channel; see SECURITY.md.
+  - name: Security policy (SECURITY.md)
+    url: https://github.com/Lordymine/piloto/blob/master/SECURITY.md
+    about: What is in scope, timelines and what not to send.
+  - name: How to open a good issue
+    url: https://github.com/Lordymine/piloto/blob/master/docs/opening-an-issue.md
+    about: The step-by-step guide, where the log is and what never to paste (API keys, personal data).

@@ -1,0 +1,91 @@
+# Publishes a Piloto version. Triggered when a v* tag reaches GitHub (e.g. v0.0.1-alpha):
+#   1. checks that the tag matches the <Version> in Directory.Build.props and that CHANGELOG.md has a section for it;
+#   2. build with warnings as errors and dotnet test, like quality.yml;
+#   3. tools/Release.ps1: dotnet publish win-x64 self-contained + vpk pack (Setup, nupkg, Portable.zip, releases.win.json);
+#   4. vpk upload github: creates the release (pre-release) on the tag with the packages and the CHANGELOG section notes.
+# The installed app checks for updates in these releases (GithubSource with prerelease: true).
+# Only the workflow's own GITHUB_TOKEN is used (contents: write to create the release). No other secrets.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REPO_URL: https://github.com/Lordymine/piloto
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  release:
+    name: release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the tag version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.TrimStart('v')
+          $props = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($props -ne $version) { throw "Tag $tag does not match the version in Directory.Build.props ($props)" }
+          if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "## [$version]" -Quiet)) { throw "CHANGELOG.md has no ## [$version] section" }
+          $velopack = ([xml](Get-Content -Raw src/Piloto/Piloto.csproj)).Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq 'Velopack' } | Select-Object -First 1
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "vpk=$($velopack.Version)" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Build (warnings as errors)
+        run: dotnet build Piloto.sln --configuration Debug -warnaserror
+
+      # The OCR model ships in the package (tessdata/): official tessdata_fast 4.1.0, hash checked by the script.
+      - name: Download the OCR model (models/tessdata)
+        shell: pwsh
+        run: ./tools/Get-Tessdata.ps1
+
+      - name: Tests (xUnit)
+        run: dotnet test
+
+      - name: Install vpk (same version as the Velopack package)
+        run: dotnet tool install -g vpk --version ${{ steps.version.outputs.vpk }}
+
+      # Previous releases (if any) so vpk can build the delta package. On the first version there is nothing to download.
+      - name: Download previous releases
+        continue-on-error: true
+        run: vpk download github --repoUrl ${{ env.REPO_URL }} --pre --token ${{ secrets.GITHUB_TOKEN }} --outputDir Releases
+
+      - name: Package (publish + vpk pack)
+        shell: pwsh
+        run: ./tools/Release.ps1
+
+      - name: Publish the GitHub release
+        run: >-
+          vpk upload github --repoUrl ${{ env.REPO_URL }} --publish --pre
+          --releaseName "Piloto ${{ steps.version.outputs.version }}" --tag ${{ steps.version.outputs.tag }}
+          --token ${{ secrets.GITHUB_TOKEN }} --outputDir Releases
+
+      - name: Upload packages as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: releases
+          path: Releases/
+          if-no-files-found: ignore

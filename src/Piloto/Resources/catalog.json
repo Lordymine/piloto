@@ -1,0 +1,1112 @@
+[
+  {
+    "id": "ab",
+    "label": "Abkhazian",
+    "native": "abcázio",
+    "token": null
+  },
+  {
+    "id": "ace",
+    "label": "Acehnese",
+    "native": "achém",
+    "token": null
+  },
+  {
+    "id": "af",
+    "label": "Afrikaans",
+    "native": "Afrikaans",
+    "token": "af"
+  },
+  {
+    "id": "ak",
+    "label": "Akan",
+    "native": "Akan",
+    "token": null
+  },
+  {
+    "id": "sq",
+    "label": "Albanian",
+    "native": "shqip",
+    "token": "sq"
+  },
+  {
+    "id": "am",
+    "label": "Amharic",
+    "native": "አማርኛ",
+    "token": "am"
+  },
+  {
+    "id": "ar",
+    "label": "Arabic",
+    "native": "العربية",
+    "token": "ar"
+  },
+  {
+    "id": "hy",
+    "label": "Armenian",
+    "native": "հայերեն",
+    "token": "hy"
+  },
+  {
+    "id": "as",
+    "label": "Assamese",
+    "native": "অসমীয়া",
+    "token": "as"
+  },
+  {
+    "id": "ast",
+    "label": "Asturian",
+    "native": "asturianu",
+    "token": null
+  },
+  {
+    "id": "awa",
+    "label": "Awadhi",
+    "native": "awadhi",
+    "token": null
+  },
+  {
+    "id": "az",
+    "label": "Azerbaijani",
+    "native": "azərbaycan",
+    "token": "az"
+  },
+  {
+    "id": "az-Arab",
+    "label": "Azerbaijani (Arabic script)",
+    "native": "cənubi azərbaycan",
+    "token": "az"
+  },
+  {
+    "id": "ban",
+    "label": "Balinese",
+    "native": "balinês",
+    "token": null
+  },
+  {
+    "id": "bal",
+    "label": "Baluchi",
+    "native": "balúchi",
+    "token": null
+  },
+  {
+    "id": "bm",
+    "label": "Bambara",
+    "native": "bamanakan",
+    "token": null
+  },
+  {
+    "id": "bn",
+    "label": "Bangla",
+    "native": "বাংলা",
+    "token": "bn"
+  },
+  {
+    "id": "ba",
+    "label": "Bashkir",
+    "native": "bashkir",
+    "token": "ba"
+  },
+  {
+    "id": "eu",
+    "label": "Basque",
+    "native": "euskara",
+    "token": "eu"
+  },
+  {
+    "id": "be",
+    "label": "Belarusian",
+    "native": "беларуская",
+    "token": "be"
+  },
+  {
+    "id": "bem",
+    "label": "Bemba",
+    "native": "Ichibemba",
+    "token": null
+  },
+  {
+    "id": "bho",
+    "label": "Bhojpuri",
+    "native": "भोजपुरी",
+    "token": null
+  },
+  {
+    "id": "brx",
+    "label": "Bodo",
+    "native": "बर’",
+    "token": null
+  },
+  {
+    "id": "bs",
+    "label": "Bosnian",
+    "native": "bosanski",
+    "token": "bs"
+  },
+  {
+    "id": "pt-BR",
+    "label": "Brazilian Portuguese",
+    "native": "português (Brasil)",
+    "token": "pt"
+  },
+  {
+    "id": "br",
+    "label": "Breton",
+    "native": "brezhoneg",
+    "token": "br"
+  },
+  {
+    "id": "bg",
+    "label": "Bulgarian",
+    "native": "български",
+    "token": "bg"
+  },
+  {
+    "id": "my",
+    "label": "Burmese",
+    "native": "မြန်မာ",
+    "token": "my"
+  },
+  {
+    "id": "yue",
+    "label": "Cantonese",
+    "native": "粵語",
+    "token": null
+  },
+  {
+    "id": "ca",
+    "label": "Catalan",
+    "native": "català",
+    "token": "ca"
+  },
+  {
+    "id": "ckb",
+    "label": "Central Kurdish",
+    "native": "کوردیی ناوەندی",
+    "token": null
+  },
+  {
+    "id": "zh",
+    "label": "Chinese",
+    "native": "中文",
+    "token": "zh"
+  },
+  {
+    "id": "cv",
+    "label": "Chuvash",
+    "native": "чӑваш",
+    "token": null
+  },
+  {
+    "id": "co",
+    "label": "Corsican",
+    "native": "corso",
+    "token": null
+  },
+  {
+    "id": "hr",
+    "label": "Croatian",
+    "native": "hrvatski",
+    "token": "hr"
+  },
+  {
+    "id": "cs",
+    "label": "Czech",
+    "native": "čeština",
+    "token": "cs"
+  },
+  {
+    "id": "da",
+    "label": "Danish",
+    "native": "dansk",
+    "token": "da"
+  },
+  {
+    "id": "dv",
+    "label": "Divehi",
+    "native": "divehi",
+    "token": null
+  },
+  {
+    "id": "doi",
+    "label": "Dogri",
+    "native": "डोगरी",
+    "token": null
+  },
+  {
+    "id": "nl",
+    "label": "Dutch",
+    "native": "Nederlands",
+    "token": "nl"
+  },
+  {
+    "id": "dz",
+    "label": "Dzongkha",
+    "native": "རྫོང་ཁ",
+    "token": null
+  },
+  {
+    "id": "en",
+    "label": "English",
+    "native": "English",
+    "token": "en"
+  },
+  {
+    "id": "eo",
+    "label": "Esperanto",
+    "native": "Esperanto",
+    "token": null
+  },
+  {
+    "id": "et",
+    "label": "Estonian",
+    "native": "eesti",
+    "token": "et"
+  },
+  {
+    "id": "pt-PT",
+    "label": "European Portuguese",
+    "native": "português europeu",
+    "token": "pt"
+  },
+  {
+    "id": "ee",
+    "label": "Ewe",
+    "native": "eʋegbe",
+    "token": null
+  },
+  {
+    "id": "fo",
+    "label": "Faroese",
+    "native": "føroyskt",
+    "token": "fo"
+  },
+  {
+    "id": "fil",
+    "label": "Filipino",
+    "native": "Filipino",
+    "token": "tl"
+  },
+  {
+    "id": "fi",
+    "label": "Finnish",
+    "native": "suomi",
+    "token": "fi"
+  },
+  {
+    "id": "fon",
+    "label": "Fon",
+    "native": "fom",
+    "token": null
+  },
+  {
+    "id": "fr",
+    "label": "French",
+    "native": "français",
+    "token": "fr"
+  },
+  {
+    "id": "ff",
+    "label": "Fula",
+    "native": "Pulaar",
+    "token": null
+  },
+  {
+    "id": "gl",
+    "label": "Galician",
+    "native": "galego",
+    "token": "gl"
+  },
+  {
+    "id": "lg",
+    "label": "Ganda",
+    "native": "Luganda",
+    "token": null
+  },
+  {
+    "id": "ka",
+    "label": "Georgian",
+    "native": "ქართული",
+    "token": "ka"
+  },
+  {
+    "id": "de",
+    "label": "German",
+    "native": "Deutsch",
+    "token": "de"
+  },
+  {
+    "id": "el",
+    "label": "Greek",
+    "native": "Ελληνικά",
+    "token": "el"
+  },
+  {
+    "id": "gu",
+    "label": "Gujarati",
+    "native": "ગુજરાતી",
+    "token": "gu"
+  },
+  {
+    "id": "ht",
+    "label": "Haitian Creole",
+    "native": "haitiano",
+    "token": "ht"
+  },
+  {
+    "id": "ha",
+    "label": "Hausa",
+    "native": "Hausa",
+    "token": "ha"
+  },
+  {
+    "id": "haw",
+    "label": "Hawaiian",
+    "native": "ʻŌlelo Hawaiʻi",
+    "token": "haw"
+  },
+  {
+    "id": "he",
+    "label": "Hebrew",
+    "native": "עברית",
+    "token": "he"
+  },
+  {
+    "id": "hil",
+    "label": "Hiligaynon",
+    "native": "hiligaynon",
+    "token": null
+  },
+  {
+    "id": "hi",
+    "label": "Hindi",
+    "native": "हिन्दी",
+    "token": "hi"
+  },
+  {
+    "id": "hmn",
+    "label": "Hmong",
+    "native": "hmong",
+    "token": null
+  },
+  {
+    "id": "hu",
+    "label": "Hungarian",
+    "native": "magyar",
+    "token": "hu"
+  },
+  {
+    "id": "is",
+    "label": "Icelandic",
+    "native": "íslenska",
+    "token": "is"
+  },
+  {
+    "id": "ig",
+    "label": "Igbo",
+    "native": "Igbo",
+    "token": null
+  },
+  {
+    "id": "ilo",
+    "label": "Iloko",
+    "native": "ilocano",
+    "token": null
+  },
+  {
+    "id": "id",
+    "label": "Indonesian",
+    "native": "Indonesia",
+    "token": "id"
+  },
+  {
+    "id": "ga",
+    "label": "Irish",
+    "native": "Gaeilge",
+    "token": null
+  },
+  {
+    "id": "it",
+    "label": "Italian",
+    "native": "italiano",
+    "token": "it"
+  },
+  {
+    "id": "ja",
+    "label": "Japanese",
+    "native": "日本語",
+    "token": "ja"
+  },
+  {
+    "id": "jv",
+    "label": "Javanese",
+    "native": "Jawa",
+    "token": "jw"
+  },
+  {
+    "id": "dyo",
+    "label": "Jola-Fonyi",
+    "native": "joola",
+    "token": null
+  },
+  {
+    "id": "kab",
+    "label": "Kabyle",
+    "native": "Taqbaylit",
+    "token": null
+  },
+  {
+    "id": "kam",
+    "label": "Kamba",
+    "native": "Kikamba",
+    "token": null
+  },
+  {
+    "id": "kn",
+    "label": "Kannada",
+    "native": "ಕನ್ನಡ",
+    "token": "kn"
+  },
+  {
+    "id": "kr",
+    "label": "Kanuri",
+    "native": "canúri",
+    "token": null
+  },
+  {
+    "id": "ks",
+    "label": "Kashmiri",
+    "native": "کٲشُر",
+    "token": null
+  },
+  {
+    "id": "kk",
+    "label": "Kazakh",
+    "native": "қазақ тілі",
+    "token": "kk"
+  },
+  {
+    "id": "km",
+    "label": "Khmer",
+    "native": "ខ្មែរ",
+    "token": "km"
+  },
+  {
+    "id": "ki",
+    "label": "Kikuyu",
+    "native": "Gikuyu",
+    "token": null
+  },
+  {
+    "id": "rw",
+    "label": "Kinyarwanda",
+    "native": "Ikinyarwanda",
+    "token": null
+  },
+  {
+    "id": "kg",
+    "label": "Kongo",
+    "native": "congolês",
+    "token": null
+  },
+  {
+    "id": "gom",
+    "label": "Konkani",
+    "native": "कोंकणी",
+    "token": null
+  },
+  {
+    "id": "kok",
+    "label": "Konkani",
+    "native": "कोंकणी",
+    "token": null
+  },
+  {
+    "id": "ko",
+    "label": "Korean",
+    "native": "한국어",
+    "token": "ko"
+  },
+  {
+    "id": "ku",
+    "label": "Kurdish",
+    "native": "kurdî (kurmancî)",
+    "token": null
+  },
+  {
+    "id": "ky",
+    "label": "Kyrgyz",
+    "native": "кыргызча",
+    "token": null
+  },
+  {
+    "id": "lo",
+    "label": "Lao",
+    "native": "ລາວ",
+    "token": "lo"
+  },
+  {
+    "id": "la",
+    "label": "Latin",
+    "native": "latim",
+    "token": "la"
+  },
+  {
+    "id": "lv",
+    "label": "Latvian",
+    "native": "latviešu",
+    "token": "lv"
+  },
+  {
+    "id": "ln",
+    "label": "Lingala",
+    "native": "lingála",
+    "token": "ln"
+  },
+  {
+    "id": "lt",
+    "label": "Lithuanian",
+    "native": "lietuvių",
+    "token": "lt"
+  },
+  {
+    "id": "nds",
+    "label": "Low German",
+    "native": "Neddersass’sch",
+    "token": null
+  },
+  {
+    "id": "lu",
+    "label": "Luba-Katanga",
+    "native": "Tshiluba",
+    "token": null
+  },
+  {
+    "id": "lua",
+    "label": "Luba-Lulua",
+    "native": "luba-lulua",
+    "token": null
+  },
+  {
+    "id": "luo",
+    "label": "Luo",
+    "native": "Dholuo",
+    "token": null
+  },
+  {
+    "id": "lb",
+    "label": "Luxembourgish",
+    "native": "Lëtzebuergesch",
+    "token": "lb"
+  },
+  {
+    "id": "mk",
+    "label": "Macedonian",
+    "native": "македонски",
+    "token": "mk"
+  },
+  {
+    "id": "mai",
+    "label": "Maithili",
+    "native": "मैथिली",
+    "token": null
+  },
+  {
+    "id": "mg",
+    "label": "Malagasy",
+    "native": "Malagasy",
+    "token": "mg"
+  },
+  {
+    "id": "ms",
+    "label": "Malay",
+    "native": "Melayu",
+    "token": "ms"
+  },
+  {
+    "id": "ml",
+    "label": "Malayalam",
+    "native": "മലയാളം",
+    "token": "ml"
+  },
+  {
+    "id": "mt",
+    "label": "Maltese",
+    "native": "Malti",
+    "token": "mt"
+  },
+  {
+    "id": "mni",
+    "label": "Manipuri",
+    "native": "মৈতৈলোন্",
+    "token": null
+  },
+  {
+    "id": "mi",
+    "label": "Māori",
+    "native": "Māori",
+    "token": "mi"
+  },
+  {
+    "id": "mr",
+    "label": "Marathi",
+    "native": "मराठी",
+    "token": "mr"
+  },
+  {
+    "id": "mn",
+    "label": "Mongolian",
+    "native": "монгол",
+    "token": "mn"
+  },
+  {
+    "id": "mos",
+    "label": "Mossi",
+    "native": "mossi",
+    "token": null
+  },
+  {
+    "id": "ne",
+    "label": "Nepali",
+    "native": "नेपाली",
+    "token": "ne"
+  },
+  {
+    "id": "new",
+    "label": "Newari",
+    "native": "newari",
+    "token": null
+  },
+  {
+    "id": "pcm",
+    "label": "Nigerian Pidgin",
+    "native": "Naijíriá Píjin",
+    "token": null
+  },
+  {
+    "id": "nd",
+    "label": "North Ndebele",
+    "native": "isiNdebele",
+    "token": null
+  },
+  {
+    "id": "se",
+    "label": "Northern Sami",
+    "native": "davvisámegiella",
+    "token": null
+  },
+  {
+    "id": "nso",
+    "label": "Northern Sotho",
+    "native": "Sesotho sa Leboa",
+    "token": null
+  },
+  {
+    "id": "nb",
+    "label": "Norwegian Bokmål",
+    "native": "norsk bokmål",
+    "token": "no"
+  },
+  {
+    "id": "nn",
+    "label": "Norwegian Nynorsk",
+    "native": "norsk nynorsk",
+    "token": "nn"
+  },
+  {
+    "id": "ny",
+    "label": "Nyanja",
+    "native": "nianja",
+    "token": null
+  },
+  {
+    "id": "oc",
+    "label": "Occitan",
+    "native": "occitan",
+    "token": "oc"
+  },
+  {
+    "id": "or",
+    "label": "Odia",
+    "native": "ଓଡ଼ିଆ",
+    "token": null
+  },
+  {
+    "id": "om",
+    "label": "Oromo",
+    "native": "Oromoo",
+    "token": null
+  },
+  {
+    "id": "os",
+    "label": "Ossetic",
+    "native": "ирон",
+    "token": null
+  },
+  {
+    "id": "ps",
+    "label": "Pashto",
+    "native": "پښتو",
+    "token": "ps"
+  },
+  {
+    "id": "fa",
+    "label": "Persian",
+    "native": "فارسی",
+    "token": "fa"
+  },
+  {
+    "id": "pl",
+    "label": "Polish",
+    "native": "polski",
+    "token": "pl"
+  },
+  {
+    "id": "pt",
+    "label": "Portuguese",
+    "native": "português",
+    "token": "pt"
+  },
+  {
+    "id": "pa",
+    "label": "Punjabi",
+    "native": "ਪੰਜਾਬੀ",
+    "token": "pa"
+  },
+  {
+    "id": "pa-Arab",
+    "label": "Punjabi (Shahmukhi)",
+    "native": "پنجابی (عربی)",
+    "token": "pa"
+  },
+  {
+    "id": "raj",
+    "label": "Rajasthani",
+    "native": "राजस्थानी",
+    "token": null
+  },
+  {
+    "id": "ro",
+    "label": "Romanian",
+    "native": "română",
+    "token": "ro"
+  },
+  {
+    "id": "rn",
+    "label": "Rundi",
+    "native": "Ikirundi",
+    "token": null
+  },
+  {
+    "id": "ru",
+    "label": "Russian",
+    "native": "русский",
+    "token": "ru"
+  },
+  {
+    "id": "sg",
+    "label": "Sango",
+    "native": "Sängö",
+    "token": null
+  },
+  {
+    "id": "sa",
+    "label": "Sanskrit",
+    "native": "संस्कृत भाषा",
+    "token": "sa"
+  },
+  {
+    "id": "sat",
+    "label": "Santali",
+    "native": "ᱥᱟᱱᱛᱟᱲᱤ",
+    "token": null
+  },
+  {
+    "id": "sc",
+    "label": "Sardinian",
+    "native": "sardu",
+    "token": null
+  },
+  {
+    "id": "gd",
+    "label": "Scottish Gaelic",
+    "native": "Gàidhlig",
+    "token": null
+  },
+  {
+    "id": "sr",
+    "label": "Serbian",
+    "native": "српски",
+    "token": "sr"
+  },
+  {
+    "id": "sr-Latn",
+    "label": "Serbian (Latin)",
+    "native": "srpski (latinica)",
+    "token": "sr"
+  },
+  {
+    "id": "sn",
+    "label": "Shona",
+    "native": "chiShona",
+    "token": "sn"
+  },
+  {
+    "id": "scn",
+    "label": "Sicilian",
+    "native": "siciliano",
+    "token": null
+  },
+  {
+    "id": "zh-Hans",
+    "label": "Simplified Chinese",
+    "native": "简体中文",
+    "token": "zh"
+  },
+  {
+    "id": "sd",
+    "label": "Sindhi",
+    "native": "سنڌي",
+    "token": "sd"
+  },
+  {
+    "id": "si",
+    "label": "Sinhala",
+    "native": "සිංහල",
+    "token": "si"
+  },
+  {
+    "id": "sk",
+    "label": "Slovak",
+    "native": "slovenčina",
+    "token": "sk"
+  },
+  {
+    "id": "sl",
+    "label": "Slovenian",
+    "native": "slovenščina",
+    "token": "sl"
+  },
+  {
+    "id": "so",
+    "label": "Somali",
+    "native": "Soomaali",
+    "token": "so"
+  },
+  {
+    "id": "st",
+    "label": "Southern Sotho",
+    "native": "Sesotho",
+    "token": null
+  },
+  {
+    "id": "es",
+    "label": "Spanish",
+    "native": "español",
+    "token": "es"
+  },
+  {
+    "id": "zgh",
+    "label": "Standard Moroccan Tamazight",
+    "native": "ⵜⴰⵎⴰⵣⵉⵖⵜ",
+    "token": null
+  },
+  {
+    "id": "su",
+    "label": "Sundanese",
+    "native": "Basa Sunda",
+    "token": "su"
+  },
+  {
+    "id": "sw",
+    "label": "Swahili",
+    "native": "Kiswahili",
+    "token": "sw"
+  },
+  {
+    "id": "ss",
+    "label": "Swati",
+    "native": "suázi",
+    "token": null
+  },
+  {
+    "id": "sv",
+    "label": "Swedish",
+    "native": "svenska",
+    "token": "sv"
+  },
+  {
+    "id": "gsw",
+    "label": "Swiss German",
+    "native": "Schwiizertüütsch",
+    "token": null
+  },
+  {
+    "id": "syr",
+    "label": "Syriac",
+    "native": "ܣܘܪܝܝܐ",
+    "token": null
+  },
+  {
+    "id": "tg",
+    "label": "Tajik",
+    "native": "тоҷикӣ",
+    "token": "tg"
+  },
+  {
+    "id": "ta",
+    "label": "Tamil",
+    "native": "தமிழ்",
+    "token": "ta"
+  },
+  {
+    "id": "tt",
+    "label": "Tatar",
+    "native": "татар",
+    "token": "tt"
+  },
+  {
+    "id": "te",
+    "label": "Telugu",
+    "native": "తెలుగు",
+    "token": "te"
+  },
+  {
+    "id": "th",
+    "label": "Thai",
+    "native": "ไทย",
+    "token": "th"
+  },
+  {
+    "id": "bo",
+    "label": "Tibetan",
+    "native": "བོད་སྐད་",
+    "token": "bo"
+  },
+  {
+    "id": "ti",
+    "label": "Tigrinya",
+    "native": "ትግርኛ",
+    "token": null
+  },
+  {
+    "id": "zh-Hant",
+    "label": "Traditional Chinese",
+    "native": "繁體中文",
+    "token": "zh"
+  },
+  {
+    "id": "ts",
+    "label": "Tsonga",
+    "native": "tsonga",
+    "token": null
+  },
+  {
+    "id": "tn",
+    "label": "Tswana",
+    "native": "Setswana",
+    "token": null
+  },
+  {
+    "id": "tr",
+    "label": "Turkish",
+    "native": "Türkçe",
+    "token": "tr"
+  },
+  {
+    "id": "tk",
+    "label": "Turkmen",
+    "native": "türkmen dili",
+    "token": "tk"
+  },
+  {
+    "id": "uk",
+    "label": "Ukrainian",
+    "native": "українська",
+    "token": "uk"
+  },
+  {
+    "id": "ur",
+    "label": "Urdu",
+    "native": "اردو",
+    "token": "ur"
+  },
+  {
+    "id": "ug",
+    "label": "Uyghur",
+    "native": "ئۇيغۇرچە",
+    "token": null
+  },
+  {
+    "id": "uz",
+    "label": "Uzbek",
+    "native": "o‘zbek",
+    "token": "uz"
+  },
+  {
+    "id": "ve",
+    "label": "Venda",
+    "native": "venda",
+    "token": null
+  },
+  {
+    "id": "vi",
+    "label": "Vietnamese",
+    "native": "Tiếng Việt",
+    "token": "vi"
+  },
+  {
+    "id": "cy",
+    "label": "Welsh",
+    "native": "Cymraeg",
+    "token": "cy"
+  },
+  {
+    "id": "fy",
+    "label": "Western Frisian",
+    "native": "Frysk",
+    "token": null
+  },
+  {
+    "id": "wal",
+    "label": "Wolaytta",
+    "native": "wolaytta",
+    "token": null
+  },
+  {
+    "id": "wo",
+    "label": "Wolof",
+    "native": "Wolof",
+    "token": null
+  },
+  {
+    "id": "xh",
+    "label": "Xhosa",
+    "native": "IsiXhosa",
+    "token": null
+  },
+  {
+    "id": "yi",
+    "label": "Yiddish",
+    "native": "ייִדיש",
+    "token": "yi"
+  },
+  {
+    "id": "yo",
+    "label": "Yoruba",
+    "native": "Èdè Yorùbá",
+    "token": "yo"
+  },
+  {
+    "id": "za",
+    "label": "Zhuang",
+    "native": "Vahcuengh",
+    "token": null
+  },
+  {
+    "id": "zu",
+    "label": "Zulu",
+    "native": "isiZulu",
+    "token": null
+  }
+]

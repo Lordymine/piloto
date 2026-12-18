@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Piloto's deterministic tests: the behavior scenarios, the rules and the clients with fake servers.
+    They run with `dotnet test`; the fixtures live in tests/fixtures.
+    The common version, language and analyzers live in the root Directory.Build.props.
+  -->
+
+  <!--
+    Output in <root>/bin/Tests/net10.0-windows: three folders below the root, like the app's, because the app finds the
+    models (models/) by going up three folders from the executable. The tests find the root through Piloto.sln.
+  -->
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</RepoRoot>
+    <OutputPath>$(RepoRoot)bin\Tests\</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Piloto.Tests</AssemblyName>
+    <RootNamespace>Piloto.Tests</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- `dotnet test` always writes the TRX to obj/test-results/scenarios.trx (with the checks of each block). -->
+    <TestingPlatformCommandLineArguments>--report-xunit-trx --report-xunit-trx-filename scenarios.trx --results-directory "$(RepoRoot)obj\test-results"</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- xUnit v3 runs on Microsoft.Testing.Platform (global.json: "test": { "runner": … }). -->
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <!-- The same global usings as the app (System.IO and System.Net.Http are in its Program.cs). -->
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Piloto\Piloto.csproj" />
+  </ItemGroup>
+
+</Project>

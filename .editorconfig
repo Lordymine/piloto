@@ -1,0 +1,142 @@
+# Piloto style and analysis.
+# Base: the official .NET conventions (`dotnet new editorconfig`), adjusted to what the code already follows:
+# private fields in camelCase with no prefix, `var` allowed, file-scoped namespaces.
+# "warning" severity shows up in the build; "suggestion" only in the editor. Every warning is an error (TreatWarningsAsErrors).
+root = true
+
+[*]
+indent_style = space
+charset = utf-8
+trim_trailing_whitespace = true
+
+[*.{xml,csproj,props,targets,config,nuspec,json}]
+indent_size = 2
+
+[*.{cs,cjs,js,ps1}]
+indent_size = 4
+tab_width = 4
+# Line limit (informational: the compiler does not measure it).
+max_line_length = 140
+
+#### .NET conventions ####
+[*.cs]
+insert_final_newline = true
+
+# usings: System first, no blank lines between groups
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+csharp_using_directive_placement = outside_namespace:silent
+
+# this.: do not use
+dotnet_style_qualification_for_event = false:silent
+dotnet_style_qualification_for_field = false:silent
+dotnet_style_qualification_for_method = false:silent
+dotnet_style_qualification_for_property = false:silent
+
+# int instead of Int32
+dotnet_style_predefined_type_for_locals_parameters_members = true:silent
+dotnet_style_predefined_type_for_member_access = true:silent
+
+# Modifiers
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:silent
+dotnet_style_readonly_field = true:suggestion
+csharp_prefer_static_local_function = true:suggestion
+
+# Expressions
+dotnet_style_coalesce_expression = true:suggestion
+dotnet_style_collection_initializer = true:suggestion
+dotnet_style_null_propagation = true:suggestion
+dotnet_style_object_initializer = true:suggestion
+dotnet_style_prefer_auto_properties = true:suggestion
+dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
+dotnet_style_prefer_compound_assignment = true:suggestion
+dotnet_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
+dotnet_style_prefer_simplified_boolean_expressions = true:suggestion
+dotnet_style_operator_placement_when_wrapping = beginning_of_line
+
+# Unused parameters (IDE0060)
+dotnet_code_quality_unused_parameters = all:warning
+
+# var: allowed (the code uses var when the type is obvious)
+csharp_style_var_elsewhere = true:silent
+csharp_style_var_for_built_in_types = true:silent
+csharp_style_var_when_type_is_apparent = true:silent
+
+# Expression-bodied members
+csharp_style_expression_bodied_accessors = true:silent
+csharp_style_expression_bodied_lambdas = true:silent
+csharp_style_expression_bodied_methods = when_on_single_line:silent
+csharp_style_expression_bodied_properties = true:silent
+
+# Patterns
+csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_prefer_not_pattern = true:suggestion
+
+# Blocks and namespaces
+csharp_prefer_braces = when_multiline:silent
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_prefer_simple_using_statement = true:suggestion
+csharp_style_prefer_primary_constructors = true:silent
+
+# Formatting
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_around_binary_operators = before_and_after
+csharp_preserve_single_line_blocks = true
+csharp_preserve_single_line_statements = true
+
+#### Naming ####
+dotnet_naming_style.pascal.capitalization = pascal_case
+dotnet_naming_style.camel.capitalization = camel_case
+dotnet_naming_style.interface.capitalization = pascal_case
+dotnet_naming_style.interface.required_prefix = I
+
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_symbols.types.applicable_kinds = class, struct, enum, delegate, namespace
+dotnet_naming_symbols.members.applicable_kinds = property, event, method
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_symbols.locals.applicable_kinds = parameter, local
+
+dotnet_naming_rule.interfaces_start_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_start_with_i.style = interface
+dotnet_naming_rule.interfaces_start_with_i.severity = suggestion
+dotnet_naming_rule.types_are_pascal.symbols = types
+dotnet_naming_rule.types_are_pascal.style = pascal
+dotnet_naming_rule.types_are_pascal.severity = suggestion
+dotnet_naming_rule.members_are_pascal.symbols = members
+dotnet_naming_rule.members_are_pascal.style = pascal
+dotnet_naming_rule.members_are_pascal.severity = suggestion
+dotnet_naming_rule.private_fields_are_camel.symbols = private_fields
+dotnet_naming_rule.private_fields_are_camel.style = camel
+dotnet_naming_rule.private_fields_are_camel.severity = silent
+dotnet_naming_rule.locals_are_camel.symbols = locals
+dotnet_naming_rule.locals_are_camel.style = camel
+dotnet_naming_rule.locals_are_camel.severity = suggestion
+
+#### Build severities ####
+# Dead code: shows up as a warning in the build
+dotnet_diagnostic.IDE0005.severity = warning   # unnecessary using
+dotnet_diagnostic.IDE0051.severity = warning   # private member never used
+dotnet_diagnostic.IDE0052.severity = warning   # private member written but never read
+dotnet_diagnostic.IDE0060.severity = warning   # unused parameter
+
+# XML documentation: every non-private type and member has ///; with TreatWarningsAsErrors, a missing /// breaks the build
+dotnet_diagnostic.CS1591.severity = warning
+
+#### Tests ####
+# Suppressions only in the test projects, with the reason:
+[tests/**.cs]
+# CA1861 (constant array as an argument): a performance rule. In the tests each array is the expected value written in
+# the Check itself (or the case list of a foreach) and runs once; a static readonly field would move the expected value away from the test.
+dotnet_diagnostic.CA1861.severity = none
+# CA1507 (nameof instead of the string): a false positive. The flagged strings are keys of the preferences file
+# ("cloudVoice", "pointerMode"…) that happen to match bar member names; nameof would tie the saved key to a C# name.
+dotnet_diagnostic.CA1507.severity = none

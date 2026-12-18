@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Version, language and the shared analyzers live in the root Directory.Build.props. -->
+
+  <!--
+    Repository root and output. The output goes to <root>/bin/<Configuration>/net10.0-windows:
+    the app finds the models (models/) by going up three folders from the executable.
+  -->
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</RepoRoot>
+    <BaseOutputPath>$(RepoRoot)bin\</BaseOutputPath>
+  </PropertyGroup>
+
+  <!-- Application -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Piloto</AssemblyName>
+    <RootNamespace>Piloto</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!--
+      WPF is on only for UI automation: System.Windows.Automation (UIAutomationClient/Types)
+      ships with WPF and the agent uses it to read and check the controls of other windows.
+      The app has no WPF window.
+    -->
+    <UseWPF>true</UseWPF>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>$(RepoRoot)assets\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- Packages -->
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="Tesseract" Version="5.2.0" />
+    <!-- Installer and updates. The same version as the vpk tool used in tools/Release.ps1 and release.yml. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+
+  <!--
+    The tests live outside the app: tests/Piloto.Tests (xUnit) and tests/Piloto.DesktopTests (desktop modes).
+    They see the app's internal members; no test code is compiled here.
+  -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Piloto.Tests" />
+    <InternalsVisibleTo Include="Piloto.DesktopTests" />
+  </ItemGroup>
+
+  <!-- Files copied to the output: third-party notices and the UI fonts (SIL OFL 1.1, licenses alongside) -->
+  <ItemGroup>
+    <None Include="$(RepoRoot)THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepoRoot)LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(RepoRoot)assets\fonts\*.ttf;$(RepoRoot)assets\fonts\*.txt" Link="assets\fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    Embedded resources (Resources/): icon, language catalog, phrases, desktop tool, UI translations and the
+    live conversation prompt. The code reads them by LogicalName.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(RepoRoot)assets\app.ico" LogicalName="piloto.icon" />
+    <EmbeddedResource Include="Resources\catalog.json" LogicalName="piloto.catalog" />
+    <EmbeddedResource Include="Resources\phrases.json" LogicalName="piloto.phrases" />
+    <EmbeddedResource Include="Resources\desktop.json" LogicalName="piloto.desktop" />
+    <EmbeddedResource Include="Resources\i18n.json" LogicalName="piloto.i18n" />
+    <EmbeddedResource Include="Resources\i18n.pt.json" LogicalName="piloto.i18n.pt" WithCulture="false" />
+    <EmbeddedResource Include="Resources\live-prompt.json" LogicalName="piloto.liveprompt" />
+  </ItemGroup>
+
+</Project>

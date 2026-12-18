@@ -1,0 +1,110 @@
+name: Report a problem
+description: Something in Piloto does not work as it should.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Before submitting, check whether the same issue already exists.
+        **Never paste API keys, passwords, tokens, `preferences.json` or personal data.** A security flaw is not an
+        issue: use the [private channel](https://github.com/Lordymine/piloto/security/advisories/new).
+        Full guide: [docs/opening-an-issue.md](https://github.com/Lordymine/piloto/blob/master/docs/opening-an-issue.md).
+  - type: input
+    id: version
+    attributes:
+      label: Piloto version
+      description: Settings › General (for example, "Piloto 0.0.1-alpha"). If you run it from source, the commit.
+      placeholder: 0.0.1-alpha
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Windows key › "winver" (for example, Windows 11 24H2, build 26100).
+      placeholder: Windows 11 24H2 (26100)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Piloto was installed
+      options:
+        - Installer (Piloto-win-Setup.exe)
+        - Portable.zip
+        - Source code (bin/)
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Connection (Settings › Connection)
+      options:
+        - ChatGPT via Codex
+        - OpenAI Realtime
+        - Gemini Live (Google)
+        - Gemini Live (OpenRouter)
+        - OpenRouter
+        - Vercel AI Gateway
+        - OpenAI-compatible API
+        - Ollama
+        - MonstarX Studio
+        - Local MiniCPM
+        - None / not applicable
+    validations:
+      required: true
+  - type: dropdown
+    id: transcription
+    attributes:
+      label: Voice transcription
+      options:
+        - I don't use voice
+        - Directly through the connection (Realtime / Gemini Live)
+        - Local Whisper
+        - Groq
+        - Google Gemini
+        - Live conversation (Gemini Live + agent)
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, in order. Include the typed or spoken request, if it is not private.
+      placeholder: |
+        1. Opened the bar with Ctrl + Space
+        2. Asked "open the calculator"
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Message in the bar, error, behavior. Screenshots help (make sure they show nothing private).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic log excerpt (optional)
+      description: |
+        The log is at `%LOCALAPPDATA%\SkydiveWindows\logs\piloto-YYYYMMDD.log` (Settings › Permissions › Open folder).
+        It does not record keys, model responses or speech, but it **does record the requests typed into the bar**:
+        review it and delete anything private before pasting. Paste only the lines around the problem.
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I checked that there are no API keys, passwords, tokens or personal data in the text, the log or the images.
+          required: true

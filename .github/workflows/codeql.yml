@@ -1,0 +1,59 @@
+# Security analysis of the C# code with CodeQL. Manual build (the same dotnet build as CI) on windows-latest: the app is
+# WinForms/WPF for net10.0-windows and only builds on Windows. Runs on PRs to master, on pushes to master and every Monday.
+# Results show up under Security › Code scanning. The "codeql" job can be a required check (docs/governance.md).
+name: CodeQL
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  codeql:
+    name: codeql
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: csharp
+          build-mode: manual
+          queries: security-and-quality
+
+      # Build the whole solution (app and tests). No -warnaserror: the goal here is to extract the code, not to block on
+      # warnings (that is build-test's job).
+      - name: Build
+        run: dotnet build Piloto.sln --configuration Debug -p:TreatWarningsAsErrors=false
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:csharp

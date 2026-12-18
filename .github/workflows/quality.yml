@@ -1,0 +1,70 @@
+# Piloto quality CI. Runs on every pull request to master and on every push to master:
+#   1. build the solution with warnings as errors (TreatWarningsAsErrors and CS1591 enabled in Directory.Build.props/.editorconfig);
+#   2. dotnet test (tests/Piloto.Tests: behavior scenarios, rules, clients against fake servers)
+#      -> obj/test-results/scenarios.trx.
+# The tests/Piloto.DesktopTests modes do NOT run here: they drive the screen, the mouse, the mixer and Paint, and some
+# use the user's account. They run on the machine of whoever changes the code (see docs/testing.md).
+# No secrets are used: the dotnet test tests do not call real services.
+# The "build-test" job is the required check on the master branch (docs/governance.md): do not rename it without
+# updating the ruleset.
+name: Quality
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same PR (or to master) cancels the previous run.
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build-test:
+    name: build-test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Build (warnings as errors)
+        run: dotnet build Piloto.sln --configuration Debug -warnaserror
+
+      # OCR (Tesseract) reads models/tessdata/eng.traineddata, which is not in git (models/ is in .gitignore).
+      # The file is the official tesseract-ocr tessdata_fast 4.1.0; the script checks its SHA-256.
+      - name: Cache the OCR model
+        uses: actions/cache@v4
+        with:
+          path: models/tessdata
+          key: tessdata-fast-4.1.0-eng
+
+      - name: Download the OCR model (models/tessdata)
+        shell: pwsh
+        run: ./tools/Get-Tessdata.ps1
+
+      - name: Tests (xUnit) -> obj/test-results/scenarios.trx
+        run: dotnet test
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: obj/test-results/
+          if-no-files-found: ignore

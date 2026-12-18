@@ -1,0 +1,36 @@
+<Project>
+  <!--
+    Settings shared by every Piloto project.
+    The app version lives here: AppVersion.Current reads this value from the assembly at runtime.
+  -->
+
+  <!-- Identity and version (SemVer) -->
+  <PropertyGroup>
+    <Version>0.0.1-alpha</Version>
+    <Product>Piloto</Product>
+    <Company>Rafael Oliveira</Company>
+    <!-- No "+commit hash" in the informational version: the General page shows just "Piloto 0.0.1-alpha". -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <!-- Language -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!--
+    Code analysis. Fine-grained severities live in .editorconfig.
+    GenerateDocumentationFile is also required for IDE0005 (unnecessary using) to show up in the build;
+    CS1591 (public member without ///) is a warning in .editorconfig, so it becomes an error.
+    Zero warnings in the app and the tests; TreatWarningsAsErrors makes any new warning break the build.
+    Suppressions live in .editorconfig (tests/ only) or in [SuppressMessage], always with the reason.
+  -->
+  <PropertyGroup>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

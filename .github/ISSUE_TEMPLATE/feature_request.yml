@@ -1,0 +1,57 @@
+name: Suggest an improvement
+description: An idea for a new feature or a change to an existing one.
+title: "[Idea]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! For large changes, the approach is agreed here before any code; this issue is where
+        that conversation starts.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: What you are trying to do today and what gets in the way.
+      placeholder: When I ask Piloto to ..., it ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: How it should work, from the user's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Agent / actions on the PC
+        - Action guard and confirmation
+        - Voice and transcription
+        - Live conversation
+        - Connections and models
+        - Bar and interface
+        - Settings
+        - Volume and media
+        - Installation and updates
+        - Documentation
+        - Other
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Screenshots, examples, links. No API keys or personal data.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this (read CONTRIBUTING.md first).

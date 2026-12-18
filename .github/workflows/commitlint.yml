@@ -1,0 +1,45 @@
+# PR title in Conventional Commits format. Merges into master are squashed: the PR title becomes the commit message,
+# so it is the title that must follow the convention (CONTRIBUTING.md, "Commits").
+# pull_request_target: runs with the workflow definition from master and only reads the title through the API (no PR code
+# is checked out or executed), which also works for PRs from forks.
+# The "pr-title" job is a required check on the master branch (docs/governance.md).
+name: PR title
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+    branches: [master]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # The same types as CONTRIBUTING.md. Scope is optional, e.g. "fix(voice): ...".
+          types: |
+            feat
+            fix
+            docs
+            refactor
+            test
+            chore
+            ci
+            perf
+          requireScope: false
+          # The description starts with a lowercase letter (short sentence).
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The description "{subject}" in the title "{title}" must start with a lowercase letter.
+            Example: "fix(voice): resume Groq transcription after a 429".
