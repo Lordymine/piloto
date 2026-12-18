@@ -29,7 +29,7 @@
 
   <!-- Packages -->
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
     <PackageReference Include="Tesseract" Version="5.2.0" />
     <!-- Installer and updates. The same version as the vpk tool used in tools/Release.ps1 and release.yml. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
