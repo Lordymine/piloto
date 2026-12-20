@@ -29,7 +29,29 @@ internal sealed class TrayMenu
         menu.Items.Add(Tr("Stop"), null, (_, _) => w.Services.Actions.StopAll());
         menu.Items.Add(Tr("Settings"), null, (_, _) => { w.Reveal(); w.OpenSettings(); });
         AddPointerMenu(menu);
+        var displays = new ToolStripMenuItem(Tr("Drawing display…"));
+        displays.Click += (_, _) =>
+        {
+            var actions = w.Services.Actions;
+            if (actions.WorkPending || Piloto.Desktop.SecureDesktop.Active()) return;
+            using var picker = new DisplayPicker(actions.Driver.Displays.Preferred);
+            if (picker.ShowDialog(w) == DialogResult.OK && !actions.WorkPending)
+                actions.Driver.Displays.Choose(picker.Selection);
+        };
+        menu.Items.Add(displays);
+        var resume = new ToolStripMenuItem(Tr("Resume last game"));
+        resume.Click += async (_, _) => await w.Services.Actions.ResumeLastGame();
+        menu.Items.Add(resume);
+        menu.Opening += (_, _) =>
+        {
+            displays.Enabled = !w.Services.Actions.WorkPending;
+            resume.Enabled = !w.Services.Actions.WorkPending && w.Services.Actions.Driver.HasRecovery;
+        };
         AddConfirmMenu(menu);
+        // The dictation shortcut (Ctrl+Alt+D), also here for when it is taken by another app.
+        var dictate = new ToolStripMenuItem(Tr("Dictate")) { ShortcutKeyDisplayString = "Ctrl+Alt+D" };
+        dictate.Click += (_, _) => w.Services.Voice.Dictate();
+        menu.Items.Add(dictate);
         w.Services.Updates.Start();
         if (w.Services.Updates.Available)
             menu.Items.Add(Tr("Check for Updates…"), null, async (_, _) => await w.Services.Updates.Check());
@@ -45,12 +67,15 @@ internal sealed class TrayMenu
         // Ctrl+Space toggles the bar; Alt+Space if taken; otherwise only the tray.
         bool control = RegisterHotKey(w.Handle, 105, 0x4002, 32);
         bool registered = control || RegisterHotKey(w.Handle, 105, 0x4001, 32);
+        // Ctrl+Alt+D dictates: the next phrase is typed into the app the user was in.
+        bool dictation = RegisterHotKey(w.Handle, 107, 0x4003, 0x44);
         ShortcutLabel = control ? "Ctrl + Space" : registered ? "Alt + Space" : Tr("Tray only");
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += w.DisplayChanged;
         w.FormClosed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= w.DisplayChanged;
             if (registered) UnregisterHotKey(w.Handle, 105);
+            if (dictation) UnregisterHotKey(w.Handle, 107);
             tray.Dispose();
             menu.Dispose();
         };
@@ -98,10 +123,10 @@ internal sealed class TrayMenu
 
     void AddPointerMenu(ContextMenuStrip menu)
     {
-        var group = new ToolStripMenuItem(Tr("Pointer tolerance"));
+        var group = new ToolStripMenuItem(Tr("Pointer mode"));
         menu.Items.Add(group);
         foreach (var (mode, name) in new[] { ("sensitive", Tr("Sensitive · 5 px")), ("standard", Tr("Standard · 10 px")),
-            ("controller", Tr("Controller · 16 px")) })
+            ("controller", Tr("Controller · 16 px")), ("independent", Tr("Independent pointer")) })
         {
             var choice = new ToolStripMenuItem(name) { Checked = w.Services.Actions.PointerMode == mode };
             group.DropDownItems.Add(choice);

@@ -22,6 +22,8 @@ internal sealed class ConversationCallbacks
     internal Action<string> Heard = _ => { };
     /// <summary>Gemini finished the turn (turnComplete).</summary>
     internal Action TurnDone = () => { };
+    internal Func<string, bool> BoardInput = _ => false;
+    internal Action<string> PointRequested = _ => { };
     /// <summary>A session failure, with the message to show; the conversation ends.</summary>
     internal Action<string> Error = _ => { };
     /// <summary>A command recognized locally in the user's words: "stop" (cancels the agent) or "end" (closes the conversation).</summary>
@@ -51,7 +53,7 @@ internal sealed class ConversationCallbacks
 }
 
 /// <summary>
-/// The open delegar_ao_agente call: "iniciado" right away (SILENT), progress notes (WHEN_IDLE) and a final result (WHEN_IDLE on
+/// The open delegar_ao_agente call: "iniciado" right away (SILENT), progress notes (SILENT) and a final result (WHEN_IDLE on
 /// success, INTERRUPT when the agent stopped, failed or needs the user). A result for the call of an older connection (after
 /// reconnecting) goes as text.
 /// </summary>
@@ -66,11 +68,11 @@ internal sealed class ConversationCall
     internal bool Finished { get; private set; }
     /// <summary>Opens call id of connection connection of owner.</summary>
     internal ConversationCall(LiveConversation owner, string id, int connection) { this.owner = owner; Id = id; Connection = connection; }
-    /// <summary>Sends a progress note (WHEN_IDLE, willContinue); ignored after the end.</summary>
+    /// <summary>Sends a progress note (SILENT, willContinue); ignored after the end.</summary>
     internal void Progress(string note)
     {
         if (Finished) return;
-        owner.Answer(this, new JsonObject { ["andamento"] = note }, "WHEN_IDLE", true);
+        owner.Answer(this, new JsonObject { ["andamento"] = note }, "SILENT", true);
     }
     /// <summary>Sends the final result once: WHEN_IDLE, or INTERRUPT when urgent (stopped, failed or needs the user).</summary>
     internal void Finish(string result, bool urgent)

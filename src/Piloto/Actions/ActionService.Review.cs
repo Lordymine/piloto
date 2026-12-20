@@ -30,24 +30,110 @@ internal sealed partial class ActionService
 
     /// <summary>The guard of all steps, created on first use.</summary>
     internal StepGuard Guard => stepGuard ??= new StepGuard(new ControlAccess(new WindowsControls(), 2000),
-        () => Screen.PrimaryScreen!.Bounds,
-        ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step));
+        () => Piloto.Desktop.Monitors.All,
+        ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step))
+        { IndependentFields = () => PointerMode == "independent", TrackLabel = Driver.MarkLocated, PointPixels = Driver.PointPixels };
     /// <summary>The executor of all batches, created on first use.</summary>
     internal Executor Executor => executor ??= new Executor(Driver, Guard, Shortcuts, () => approval != null,
-        () => { liveWatch?.Dispose(); liveWatch = null; });
+        () => { liveWatch?.Dispose(); liveWatch = null; }, DelegateTask, SetZoom);
+
+    // The region (0–1000 of the desktop) the model's images show, or null for the whole desktop.
+    RectangleF? zoom;
+    /// <summary>The region the model's images show, or null (the tests read it).</summary>
+    internal RectangleF? Zoom => zoom;
+    /// <summary>Sets (or clears) the region the model's images show.</summary>
+    internal void SetZoom(RectangleF? region) => zoom = region;
+
+    /// <summary>
+    /// The image region of a 0–1000 desktop region: the frame is the (scaled) whole desktop, so both axes scale by
+    /// their own factor; the result is clamped to the image.
+    /// </summary>
+    internal static Rectangle ImageRegion(RectangleF region, Rectangle desktop, Size image)
+    {
+        if (desktop.Width <= 0 || desktop.Height <= 0 || image.Width <= 0 || image.Height <= 0) return Rectangle.Empty;
+        double sx = image.Width / (double)desktop.Width, sy = image.Height / (double)desktop.Height;
+        var wanted = Rectangle.FromLTRB(
+            (int)Math.Floor(region.X * desktop.Width / 1000d * sx), (int)Math.Floor(region.Y * desktop.Height / 1000d * sy),
+            (int)Math.Ceiling((region.X + region.Width) * desktop.Width / 1000d * sx),
+            (int)Math.Ceiling((region.Y + region.Height) * desktop.Height / 1000d * sy));
+        return Rectangle.Intersect(wanted, new Rectangle(Point.Empty, image));
+    }
+
+    /// <summary>Runs a delegated sub-agent turn (the <c>delegate</c> step): it reads only and answers with text.</summary>
+    internal Task<string> DelegateTask(Subagent.Delegation delegation, CancellationToken ct) =>
+        Connection.Delegate(delegation, async () => (await ModelFrame(background: true, park: false))?.Url,
+            delegation.CanAct ? RunActingSteps : RunSubagentSteps, ct);
+
+    /// <summary>
+    /// Runs the steps of a sub-agent that may change the desktop: it gets its own guard and executor (the main batch's
+    /// guard is never disturbed), while a step that needs confirmation still opens the bar's one review panel (the
+    /// main batch is suspended, so there is only one). The steps are validated again first.
+    /// </summary>
+    internal async Task<string> RunActingSteps(Step[] steps, CancellationToken ct)
+    {
+        steps = StepRules.Validate(StepRules.Nodes(steps));
+        using var guard = new StepGuard(new ControlAccess(new WindowsControls(), 2000),
+            () => Piloto.Desktop.Monitors.All, ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step))
+        { IndependentFields = () => PointerMode == "independent", TrackLabel = Driver.MarkLocated, PointPixels = Driver.PointPixels };
+        var executor = new Executor(Driver, guard, Shortcuts, () => approval != null,
+            () => { liveWatch?.Dispose(); liveWatch = null; });
+        var context = new ActionContext(executor, Driver, guard, false, null, steps.Length, ct, subagent: true);
+        using var pointer = Driver.BeginPointer(steps, false);
+        for (int index = 0; index < steps.Length; index++)
+        {
+            context.Index = index;
+            if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
+        }
+        return context.Result;
+    }
+
+    /// <summary>
+    /// Runs the sub-agent's read-only steps: the outer batch is still executing, so they go straight to the handlers
+    /// in their own context (a second Executor.Act would refuse as "Another action is pending", and the guard is not
+    /// needed since nothing changes).
+    /// </summary>
+    internal async Task<string> RunSubagentSteps(Step[] steps, CancellationToken ct)
+    {
+        var context = new ActionContext(Executor, Driver, Guard, true, null, steps.Length, ct, subagent: true);
+        for (int index = 0; index < steps.Length; index++)
+        {
+            context.Index = index;
+            if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
+        }
+        return context.Result;
+    }
 
     // media("frame"): the guard compares the same ≤1440 px frames that models receive.
     // media("frame") rejects after 25 s with "Screen capture timed out."
     async Task<object?> ReadFrame()
     {
+        Point? pointer = PointerMode == "independent" ? ((IDesktop)Driver).Cursor() : null;
         var capture = Task.Run(() =>
         {
+            using var timing = Piloto.Infrastructure.Timing.Shared.Measure("capture.frame");
             using var bare = Piloto.Desktop.Capture.Screen(cursor: false);
             using var full = (Bitmap)bare.Clone();
-            Piloto.Desktop.Capture.DrawPointer(full);
-            return new CapturedFrame(Piloto.Desktop.Capture.Scaled(full), Piloto.Desktop.Capture.Scaled(bare));
+            if (pointer is Point p)
+            {
+                using var graphics = Graphics.FromImage(full);
+                var scale = CursorOverlay.ScaleAt(p);
+                using var arrow = CursorOverlay.AgentImage(scale);
+                var hotspot = CursorOverlay.Hotspot(scale);
+                graphics.DrawImageUnscaled(arrow, p - (Size)Monitors.All.Location - new Size(hotspot, hotspot));
+            }
+            else Piloto.Desktop.Capture.DrawPointer(full);
+            var frame = new CapturedFrame(Piloto.Desktop.Capture.Scaled(full), Piloto.Desktop.Capture.Scaled(bare));
+            // Encode the JPEG here, on the worker: the UI thread only reads the cached data URL later.
+            _ = frame.Url;
+            return frame;
         });
-        try { return await capture.WaitAsync(TimeSpan.FromSeconds(25)); }
+        try
+        {
+            var result = await capture.WaitAsync(TimeSpan.FromSeconds(25));
+            if (Piloto.Infrastructure.Timing.Shared.Due("capture.frame"))
+                DiagnosticLog.Write("timing: " + Piloto.Infrastructure.Timing.Shared.Report());
+            return result;
+        }
         catch (TimeoutException)
         {
             _ = capture.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Image.Dispose(); }, TaskScheduler.Default);
@@ -61,6 +147,8 @@ internal sealed partial class ActionService
     internal async Task<string> Execute(Step[] steps, bool localOnly, CancellationToken ct, WindowsApp? picked = null,
         WindowsApps.Budget? budget = null)
     {
+        if (Conversation.PointingOnly && steps.Any(s => s.action is not ("label" or "board" or "line" or "box" or "zoom")))
+            throw new PausedException("Este pedido permite apenas apontar na tela.");
         // One catalog budget per request or model batch (never one inherited from another request's context).
         budget ??= new WindowsApps.Budget();
         var validated = new WindowsApp[]?[steps.Length];
@@ -95,8 +183,12 @@ internal sealed partial class ActionService
                         validated[i] = now;
                     }
         }
+        if (steps is not [{ action: "board", text: string payload }] ||
+            !payload.StartsWith("interact:", StringComparison.Ordinal))
+            Driver.RetireInteraction();
         bool own = source == null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var pointer = Driver.BeginPointer(steps, localOnly);
         if (own) source = linked;
         try
         {
@@ -140,6 +232,7 @@ internal sealed partial class ActionService
         if (!background && park && BarVisibility.Park()) await Task.Delay(55);
         if (token != epoch || approval != null) return null;
         int count = reviewCount;
+        if (!background) ObservedWindow = GetForegroundWindow();
         var frame = (!background ? Guard.TakeFrame() as CapturedFrame : null) ?? (CapturedFrame)(await ReadFrame())!;
         return token == epoch && count == reviewCount && approval == null ? frame : null;
     }
@@ -190,13 +283,26 @@ internal sealed partial class ActionService
         var step = proposal.Step;
         var p = StepRules.ToPlan(step);
         bool click = step.action.Contains("click");
-        Bitmap? picture = (click || step.action == "copy_region") && proposal.Frame is CapturedFrame frame
+        var reviewApp = frozen;
+        if (proposal.Item?.VisiblePoint is Point at)
+        {
+            using var shield = WindowsControls.Shield?.Invoke();
+            var root = GetAncestor(WindowFromPoint(at), 2);
+            reviewApp = new Destination(root, ProcessOf(root));
+        }
+        Bitmap? picture = (click || proposal.Item?.VisiblePoint != null || step.action == "copy_region") && proposal.Frame is CapturedFrame frame
             ? Review.Capture(frame.Seen, step).Picture(step) : null;
         string title = Tr(step.action switch
         {
-            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "record" => "Record screen",
-            "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "drag" => "Drag",
-                "window" => "Close window", _ => "Pointer",
+            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "append_text" =>
+                step.DeleteSelection ? (step.Caret is { All: true } ? "Apagar todo o campo" : "Apagar seleção do Piloto") :
+                step.Caret is { All: true } ? "Substituir todo o campo" :
+                step.Caret is { Selected: true } ? "Substituir seleção do Piloto" :
+                step.Caret != null ? "Inserir na posição do Piloto" : "Acrescentar ao fim do campo", "set_value" => "Set value", "toggle" => "Toggle control", "read_control" => "Read control", "record" => "Record screen",
+            "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "paste" => "Paste text", "drag" => "Drag",
+                "window" => "Close window", "write_file" => "Write file", "edit_file" => "Edit file", "clipboard" => "Read clipboard",
+                "remember" => "Remember", "forget" => "Forget", "open_path" => "Open file", "download" => "Download file", "mcp" => "Use MCP tool",
+                _ => "Pointer",
         });
         string details = click
             ? (proposal.Item == null ? "" : proposal.Item.Name + " · ") + Math.Round(step.x!.Value / 10, MidpointRounding.AwayFromZero)
@@ -208,12 +314,20 @@ internal sealed partial class ActionService
                 + Math.Round(step.x2!.Value / 10, MidpointRounding.AwayFromZero) + "%, "
                 + Math.Round(step.y2!.Value / 10, MidpointRounding.AwayFromZero) + "%"
             : step.action == "window" ? step.target ?? Tr("Active window")
+            : step.action == "clipboard" ? Tr("The clipboard text goes to the model")
+            : step.action == "write_file" ? Piloto.Actions.Handlers.WriteFileHandler.Parse(step.text).Path
+            : step.action == "edit_file" ? Piloto.Actions.Handlers.EditFileHandler.Parse(step.text).Path
+            : step.Caret != null && step.text is "\r\n" or "\r" ? "Quebra de linha"
+            : step.Caret != null && step.text == " " ? "Espaço"
             : step.text ?? "";
-        var panel = new ReviewPanel(title, details, picture, frozen.Name);
+        if (proposal.Item?.VisiblePoint != null) details = proposal.Item.Name + " · " + details;
+        if (step.Caret is { Selected: true, All: false } range)
+            details += $" · intervalo {range.Start + 1}–{range.End} (UTF-16)";
+        var panel = new ReviewPanel(title, details, picture, reviewApp.Name);
         // The panel keeps clear of the point the step acts on.
         if (step.x is double sx && step.y is double sy)
         {
-            var screen = Screen.PrimaryScreen!.Bounds;
+            var screen = Piloto.Desktop.Monitors.All;
             panel.Avoid = new Point(screen.X + (int)(sx * screen.Width / 1000), screen.Y + (int)(sy * screen.Height / 1000));
         }
         reviewPanel = panel;
@@ -237,9 +351,11 @@ internal sealed partial class ActionService
     /// </summary>
     internal void Finish(string message)
     {
+        Driver.RetireInteraction();
         // disarm(); busy = false; a finished request also ends the wait for a second Esc.
         escapeArmed = false;
         recoveries = 0;
+        Connection.CloseSubagents();
         // A finished request ends its goal (the plan stays shown).
         Agent.EndGoal();
         // Finish receives app statuses and model answers alike, so its content is never logged (only the length);

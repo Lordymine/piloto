@@ -92,7 +92,7 @@ internal sealed partial class Gemini : LiveClientBase
             && key.StartsWith("sk-", StringComparison.Ordinal))
             throw new InvalidOperationException(Direct ? "Add a Google Gemini API key in Settings."
                 : "Add an OpenRouter API key in Settings.");
-        Wire = new GeminiWire(Direct, key, cb.Model, cb.Preferences);
+        Wire = new GeminiWire(Direct, key, cb.Model, cb.PromptContext);
         Rate = Wire.Rate;
     }
     static bool Truthy(JsonNode? n) => LocalServices.Truthy(n);

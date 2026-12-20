@@ -37,6 +37,72 @@ partial class TestPilot
         public void Close() => inner.Close();
     }
 
+    /// <summary>Real voice transport with a synthetic command, no screen or desktop, and a simulated agent.</summary>
+    public void TestSingleReply()
+    {
+        Shown += async (_, _) =>
+        {
+            LiveConversation? bot = null;
+            try
+            {
+                var key = Environment.GetEnvironmentVariable("GEMINI_API_KEY") ??
+                    Environment.GetEnvironmentVariable("GEMINI_API_KEY", EnvironmentVariableTarget.User) ?? "";
+                var command = Synthesize("single", "Desenhe uma estrela azul na minha tela.");
+                var question = Synthesize("repeat", "Pode repetir o que você fez?");
+                ConversationCall? agent = null;
+                int turns = 0, bytes = 0, calls = 0;
+                string? failure = null;
+                var cb = new ConversationCallbacks
+                {
+                    Delegate = (_, _, call) => { calls++; agent = call; return true; },
+                    AgentBusy = () => agent is { Finished: false },
+                    Act = _ => Task.FromResult("Use delegar_ao_agente para desenhar."),
+                    Speak = pcm => bytes += pcm.Length,
+                    TurnDone = () =>
+                    {
+                        if (bytes == 0) return;
+                        Console.WriteLine($"audio turn {++turns}, bytes={bytes}, result delivered={agent?.Finished}");
+                        bytes = 0;
+                    },
+                    Error = message => failure = message
+                };
+                bot = new LiveConversation(key, GeminiWire.GoogleModels[0], cb, (url, headers) => new GeminiSocket(url, headers));
+                await bot.Connect();
+                async Task Feed(byte[] speech, int ms, Func<bool>? until = null)
+                {
+                    var clock = Stopwatch.StartNew();
+                    var silence = new byte[640];
+                    for (int i = 0; i < speech.Length / 640 + ms / 20; i++)
+                    {
+                        if (failure != null) throw new TestFailureException(failure);
+                        if (until?.Invoke() == true) return;
+                        bot.Audio(i * 640 < speech.Length ? speech[(i * 640)..(i * 640 + 640)] : silence);
+                        await Task.Delay(Math.Max(1, 20 * (i + 1) - (int)clock.ElapsedMilliseconds));
+                    }
+                }
+                await Feed([], 400);
+                await Feed(command, 12000, () => agent != null);
+                if (agent == null) throw new TestFailureException("no delegation");
+                await Feed([], 1500);
+                agent.Progress("Passo concluído: escolher a cor");
+                await Feed([], 2000);
+                agent.Progress("Passo concluído: desenhar a estrela");
+                await Feed([], 2000);
+                if (bytes != 0 || turns != 0) throw new TestFailureException("unsolicited speech before the result");
+                agent.Finish("Desenhei a estrela azul.", false);
+                await Feed([], 12000, () => turns > 0);
+                await Feed([], 2000);
+                if (turns != 1 || bytes != 0) throw new TestFailureException("expected a single spoken result");
+                await Feed(question, 12000, () => turns > 1);
+                await Feed([], 1500);
+                if (turns != 2 || bytes != 0 || calls != 1) throw new TestFailureException("repeat question");
+                Console.WriteLine("OK one result and one requested repetition, one delegation");
+            }
+            catch (Exception e) { Console.WriteLine(e.Message); Environment.ExitCode = 1; }
+            finally { bot?.Close(); Close(); }
+        };
+    }
+
     static byte[] Synthesize(string name, string text)
     {
         Directory.CreateDirectory(Path.Combine("obj", "live-run"));

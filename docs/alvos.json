@@ -1,0 +1,524 @@
+[
+  {
+    "marks": [
+      {
+        "action": "text",
+        "x": 520,
+        "y": 100,
+        "text": "Lance a esfera",
+        "color": "#F2F8FF",
+        "size": 26
+      },
+      {
+        "action": "text",
+        "x": 820,
+        "y": 105,
+        "text": "Pontos  {score}",
+        "color": "#7DE4CA",
+        "size": 20
+      },
+      {
+        "action": "box",
+        "x": 520,
+        "y": 190,
+        "w": 435,
+        "h": 565,
+        "color": "#86A8C4",
+        "width": 2
+      },
+      {
+        "action": "text",
+        "x": 524,
+        "y": 795,
+        "text": "Arraste e solte no alvo",
+        "color": "#F2F8FF",
+        "size": 17
+      },
+      {
+        "action": "platter",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75,
+        "color": "#164845",
+        "radius": 15
+      },
+      {
+        "action": "text",
+        "x": 842,
+        "y": 793,
+        "text": "Concluir",
+        "color": "#A0FFE7",
+        "size": 18
+      },
+      {
+        "action": "box",
+        "x": 790,
+        "y": 260,
+        "w": 108,
+        "h": 170,
+        "color": "#7DE4CA",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 796,
+        "y": 270,
+        "w": 96,
+        "h": 150,
+        "color": "#7DE4CA",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 831,
+        "y": 324,
+        "text": "+1",
+        "color": "#7DE4CA",
+        "size": 23
+      },
+      {
+        "action": "box",
+        "x": 720,
+        "y": 550,
+        "w": 82,
+        "h": 125,
+        "color": "#FFBB65",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 726,
+        "y": 560,
+        "w": 70,
+        "h": 105,
+        "color": "#FFBB65",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 748,
+        "y": 591,
+        "text": "+3",
+        "color": "#FFBB65",
+        "size": 23
+      }
+    ],
+    "targets": [
+      {
+        "id": "Concluir",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75
+      }
+    ],
+    "motion": {
+      "x": 520,
+      "y": 190,
+      "w": 435,
+      "h": 565,
+      "bodies": [
+        {
+          "id": "esfera",
+          "x": 602,
+          "y": 460,
+          "size": 58,
+          "bounce": 0.83,
+          "damping": 0.7,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 54,
+              "y": 54,
+              "w": 892,
+              "h": 892,
+              "color": "#C0EDFF",
+              "fill": "#2D8EF1",
+              "width": 3
+            },
+            {
+              "action": "ellipse",
+              "x": 230,
+              "y": 200,
+              "w": 230,
+              "h": 210,
+              "color": "#D7F5FF",
+              "fill": "#D7F5FF"
+            }
+          ]
+        }
+      ],
+      "zones": [
+        {
+          "id": "alvo-1",
+          "body": "esfera",
+          "x": 790,
+          "y": 260,
+          "w": 108,
+          "h": 170,
+          "points": 1,
+          "next": 1
+        },
+        {
+          "id": "alvo-3",
+          "body": "esfera",
+          "x": 720,
+          "y": 550,
+          "w": 82,
+          "h": 125,
+          "points": 3,
+          "next": 1
+        }
+      ]
+    }
+  },
+  {
+    "marks": [
+      {
+        "action": "text",
+        "x": 520,
+        "y": 100,
+        "text": "Lance a esfera",
+        "color": "#F2F8FF",
+        "size": 26
+      },
+      {
+        "action": "text",
+        "x": 820,
+        "y": 105,
+        "text": "Pontos  {score}",
+        "color": "#7DE4CA",
+        "size": 20
+      },
+      {
+        "action": "box",
+        "x": 520,
+        "y": 190,
+        "w": 435,
+        "h": 565,
+        "color": "#86A8C4",
+        "width": 2
+      },
+      {
+        "action": "text",
+        "x": 524,
+        "y": 795,
+        "text": "Arraste e solte no alvo",
+        "color": "#F2F8FF",
+        "size": 17
+      },
+      {
+        "action": "platter",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75,
+        "color": "#164845",
+        "radius": 15
+      },
+      {
+        "action": "text",
+        "x": 842,
+        "y": 793,
+        "text": "Concluir",
+        "color": "#A0FFE7",
+        "size": 18
+      },
+      {
+        "action": "box",
+        "x": 720,
+        "y": 540,
+        "w": 108,
+        "h": 170,
+        "color": "#7DE4CA",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 726,
+        "y": 550,
+        "w": 96,
+        "h": 150,
+        "color": "#7DE4CA",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 761,
+        "y": 604,
+        "text": "+1",
+        "color": "#7DE4CA",
+        "size": 23
+      },
+      {
+        "action": "box",
+        "x": 620,
+        "y": 245,
+        "w": 82,
+        "h": 125,
+        "color": "#FFBB65",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 626,
+        "y": 255,
+        "w": 70,
+        "h": 105,
+        "color": "#FFBB65",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 648,
+        "y": 286,
+        "text": "+3",
+        "color": "#FFBB65",
+        "size": 23
+      }
+    ],
+    "targets": [
+      {
+        "id": "Concluir",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75
+      }
+    ],
+    "motion": {
+      "x": 520,
+      "y": 190,
+      "w": 435,
+      "h": 565,
+      "bodies": [
+        {
+          "id": "esfera",
+          "x": 870,
+          "y": 425,
+          "size": 58,
+          "bounce": 0.83,
+          "damping": 0.7,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 54,
+              "y": 54,
+              "w": 892,
+              "h": 892,
+              "color": "#C0EDFF",
+              "fill": "#2D8EF1",
+              "width": 3
+            },
+            {
+              "action": "ellipse",
+              "x": 230,
+              "y": 200,
+              "w": 230,
+              "h": 210,
+              "color": "#D7F5FF",
+              "fill": "#D7F5FF"
+            }
+          ]
+        }
+      ],
+      "zones": [
+        {
+          "id": "alvo-1",
+          "body": "esfera",
+          "x": 720,
+          "y": 540,
+          "w": 108,
+          "h": 170,
+          "points": 1,
+          "next": 2
+        },
+        {
+          "id": "alvo-3",
+          "body": "esfera",
+          "x": 620,
+          "y": 245,
+          "w": 82,
+          "h": 125,
+          "points": 3,
+          "next": 2
+        }
+      ]
+    }
+  },
+  {
+    "marks": [
+      {
+        "action": "text",
+        "x": 520,
+        "y": 100,
+        "text": "Lance a esfera",
+        "color": "#F2F8FF",
+        "size": 26
+      },
+      {
+        "action": "text",
+        "x": 820,
+        "y": 105,
+        "text": "Pontos  {score}",
+        "color": "#7DE4CA",
+        "size": 20
+      },
+      {
+        "action": "box",
+        "x": 520,
+        "y": 190,
+        "w": 435,
+        "h": 565,
+        "color": "#86A8C4",
+        "width": 2
+      },
+      {
+        "action": "text",
+        "x": 524,
+        "y": 795,
+        "text": "Arraste e solte no alvo",
+        "color": "#F2F8FF",
+        "size": 17
+      },
+      {
+        "action": "platter",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75,
+        "color": "#164845",
+        "radius": 15
+      },
+      {
+        "action": "text",
+        "x": 842,
+        "y": 793,
+        "text": "Concluir",
+        "color": "#A0FFE7",
+        "size": 18
+      },
+      {
+        "action": "box",
+        "x": 580,
+        "y": 295,
+        "w": 108,
+        "h": 170,
+        "color": "#7DE4CA",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 586,
+        "y": 305,
+        "w": 96,
+        "h": 150,
+        "color": "#7DE4CA",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 621,
+        "y": 359,
+        "text": "+1",
+        "color": "#7DE4CA",
+        "size": 23
+      },
+      {
+        "action": "box",
+        "x": 810,
+        "y": 525,
+        "w": 82,
+        "h": 125,
+        "color": "#FFBB65",
+        "width": 3
+      },
+      {
+        "action": "box",
+        "x": 816,
+        "y": 535,
+        "w": 70,
+        "h": 105,
+        "color": "#FFBB65",
+        "width": 1
+      },
+      {
+        "action": "text",
+        "x": 838,
+        "y": 566,
+        "text": "+3",
+        "color": "#FFBB65",
+        "size": 23
+      }
+    ],
+    "targets": [
+      {
+        "id": "Concluir",
+        "x": 825,
+        "y": 775,
+        "w": 130,
+        "h": 75
+      }
+    ],
+    "motion": {
+      "x": 520,
+      "y": 190,
+      "w": 435,
+      "h": 565,
+      "bodies": [
+        {
+          "id": "esfera",
+          "x": 730,
+          "y": 370,
+          "size": 58,
+          "bounce": 0.83,
+          "damping": 0.7,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 54,
+              "y": 54,
+              "w": 892,
+              "h": 892,
+              "color": "#C0EDFF",
+              "fill": "#2D8EF1",
+              "width": 3
+            },
+            {
+              "action": "ellipse",
+              "x": 230,
+              "y": 200,
+              "w": 230,
+              "h": 210,
+              "color": "#D7F5FF",
+              "fill": "#D7F5FF"
+            }
+          ]
+        }
+      ],
+      "zones": [
+        {
+          "id": "alvo-1",
+          "body": "esfera",
+          "x": 580,
+          "y": 295,
+          "w": 108,
+          "h": 170,
+          "points": 1,
+          "next": 0
+        },
+        {
+          "id": "alvo-3",
+          "body": "esfera",
+          "x": 810,
+          "y": 525,
+          "w": 82,
+          "h": 125,
+          "points": 3,
+          "next": 0
+        }
+      ]
+    }
+  }
+]

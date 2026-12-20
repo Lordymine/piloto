@@ -6,7 +6,7 @@
   -->
 
   <!--
-    Output in <root>/bin/Tests/net10.0-windows: three folders below the root, like the app's, because the app finds the
+    Output in <root>/bin/Tests/net10.0-windows10.0.19041.0: three folders below the root, like the app's, because the app finds the
     models (models/) by going up three folders from the executable. The tests find the root through Piloto.sln.
   -->
   <PropertyGroup>
@@ -16,7 +16,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <AssemblyName>Piloto.Tests</AssemblyName>
     <RootNamespace>Piloto.Tests</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>

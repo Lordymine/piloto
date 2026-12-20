@@ -1,0 +1,530 @@
+[
+  {
+    "marks": [
+      {
+        "action": "ellipse",
+        "x": 153,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#58DCCE",
+        "fill": "#196B78",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 125,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#58DCCE",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 192,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#58DCCE",
+        "fill": "#58DCCE"
+      },
+      {
+        "action": "text",
+        "x": 188,
+        "y": 506,
+        "text": "Nuvélia",
+        "size": 27,
+        "color": "#58DCCE"
+      },
+      {
+        "action": "ellipse",
+        "x": 693,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#F595AF",
+        "fill": "#943E70",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 665,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#F595AF",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 732,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#F595AF",
+        "fill": "#F595AF"
+      },
+      {
+        "action": "text",
+        "x": 728,
+        "y": 506,
+        "text": "Oríndor",
+        "size": 27,
+        "color": "#F595AF"
+      },
+      {
+        "action": "line",
+        "id": "p0",
+        "x": 500,
+        "y": 751,
+        "x2": 500,
+        "y2": 663,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p1",
+        "x": 500,
+        "y": 751,
+        "x2": 552,
+        "y2": 724,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p2",
+        "x": 500,
+        "y": 751,
+        "x2": 532,
+        "y2": 822,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p3",
+        "x": 500,
+        "y": 751,
+        "x2": 468,
+        "y2": 822,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p4",
+        "x": 500,
+        "y": 751,
+        "x2": 448,
+        "y2": 724,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "ellipse",
+        "id": "core",
+        "x": 477,
+        "y": 714,
+        "w": 46,
+        "h": 74,
+        "color": "#FFCA44",
+        "fill": "#FFF7B0"
+      },
+      {
+        "action": "text",
+        "x": 345,
+        "y": 72,
+        "text": "Arraste a estrela até um planeta",
+        "size": 26,
+        "color": "#FFFFFF"
+      }
+    ],
+    "targets": [
+      {
+        "id": "estrela",
+        "x": 430,
+        "y": 640,
+        "w": 140,
+        "h": 210,
+        "carry": [
+          "p0",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "core"
+        ],
+        "next": 0,
+        "drops": {
+          "Nuvélia": 1,
+          "Oríndor": 2
+        }
+      },
+      {
+        "id": "Nuvélia",
+        "x": 120,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "next": 1
+      },
+      {
+        "id": "Oríndor",
+        "x": 660,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "next": 2
+      }
+    ]
+  },
+  {
+    "marks": [
+      {
+        "action": "ellipse",
+        "x": 153,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#58DCCE",
+        "fill": "#196B78",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 125,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#58DCCE",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 192,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#58DCCE",
+        "fill": "#58DCCE"
+      },
+      {
+        "action": "text",
+        "x": 188,
+        "y": 506,
+        "text": "Nuvélia",
+        "size": 27,
+        "color": "#58DCCE"
+      },
+      {
+        "action": "ellipse",
+        "x": 693,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#F595AF",
+        "fill": "#943E70",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 665,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#F595AF",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 732,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#F595AF",
+        "fill": "#F595AF"
+      },
+      {
+        "action": "text",
+        "x": 728,
+        "y": 506,
+        "text": "Oríndor",
+        "size": 27,
+        "color": "#F595AF"
+      },
+      {
+        "action": "line",
+        "id": "p0",
+        "x": 230,
+        "y": 358,
+        "x2": 230,
+        "y2": 270,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p1",
+        "x": 230,
+        "y": 358,
+        "x2": 282,
+        "y2": 331,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p2",
+        "x": 230,
+        "y": 358,
+        "x2": 262,
+        "y2": 429,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p3",
+        "x": 230,
+        "y": 358,
+        "x2": 198,
+        "y2": 429,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p4",
+        "x": 230,
+        "y": 358,
+        "x2": 178,
+        "y2": 331,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "ellipse",
+        "id": "core",
+        "x": 207,
+        "y": 321,
+        "w": 46,
+        "h": 74,
+        "color": "#FFCA44",
+        "fill": "#FFF7B0"
+      },
+      {
+        "action": "text",
+        "x": 300,
+        "y": 72,
+        "text": "Nuvélia  ·  Leve a estrela ao outro planeta",
+        "size": 26,
+        "color": "#FFFFFF"
+      }
+    ],
+    "targets": [
+      {
+        "id": "estrela",
+        "x": 120,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "carry": [
+          "p0",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "core"
+        ],
+        "next": 1,
+        "drops": {
+          "Oríndor": 2
+        }
+      },
+      {
+        "id": "Oríndor",
+        "x": 660,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "next": 2
+      }
+    ]
+  },
+  {
+    "marks": [
+      {
+        "action": "ellipse",
+        "x": 153,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#58DCCE",
+        "fill": "#196B78",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 125,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#58DCCE",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 192,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#58DCCE",
+        "fill": "#58DCCE"
+      },
+      {
+        "action": "text",
+        "x": 188,
+        "y": 506,
+        "text": "Nuvélia",
+        "size": 27,
+        "color": "#58DCCE"
+      },
+      {
+        "action": "ellipse",
+        "x": 693,
+        "y": 235,
+        "w": 154,
+        "h": 246,
+        "color": "#F595AF",
+        "fill": "#943E70",
+        "width": 4
+      },
+      {
+        "action": "ellipse",
+        "x": 665,
+        "y": 329,
+        "w": 210,
+        "h": 58,
+        "color": "#F595AF",
+        "width": 5
+      },
+      {
+        "action": "ellipse",
+        "x": 732,
+        "y": 272,
+        "w": 22,
+        "h": 35,
+        "color": "#F595AF",
+        "fill": "#F595AF"
+      },
+      {
+        "action": "text",
+        "x": 728,
+        "y": 506,
+        "text": "Oríndor",
+        "size": 27,
+        "color": "#F595AF"
+      },
+      {
+        "action": "line",
+        "id": "p0",
+        "x": 770,
+        "y": 358,
+        "x2": 770,
+        "y2": 270,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p1",
+        "x": 770,
+        "y": 358,
+        "x2": 822,
+        "y2": 331,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p2",
+        "x": 770,
+        "y": 358,
+        "x2": 802,
+        "y2": 429,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p3",
+        "x": 770,
+        "y": 358,
+        "x2": 738,
+        "y2": 429,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "line",
+        "id": "p4",
+        "x": 770,
+        "y": 358,
+        "x2": 718,
+        "y2": 331,
+        "width": 25,
+        "color": "#FFCA44"
+      },
+      {
+        "action": "ellipse",
+        "id": "core",
+        "x": 747,
+        "y": 321,
+        "w": 46,
+        "h": 74,
+        "color": "#FFCA44",
+        "fill": "#FFF7B0"
+      },
+      {
+        "action": "text",
+        "x": 300,
+        "y": 72,
+        "text": "Oríndor  ·  Leve a estrela ao outro planeta",
+        "size": 26,
+        "color": "#FFFFFF"
+      }
+    ],
+    "targets": [
+      {
+        "id": "estrela",
+        "x": 660,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "carry": [
+          "p0",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "core"
+        ],
+        "next": 2,
+        "drops": {
+          "Nuvélia": 1
+        }
+      },
+      {
+        "id": "Nuvélia",
+        "x": 120,
+        "y": 220,
+        "w": 220,
+        "h": 340,
+        "next": 1
+      }
+    ]
+  }
+]

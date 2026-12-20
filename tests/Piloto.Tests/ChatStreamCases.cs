@@ -128,6 +128,18 @@ internal static partial class Scenarios
         var message = await ChatStream.Read(SseText(data), default);
         Check((string?)message?["tool_calls"]?[0]?["function"]?["arguments"] == SseArgs, "final fragment");
     }
+    static async Task StreamTwoCalls()
+    {
+        var first = new { index = 0, id = "call-a", type = "function",
+            function = new { name = "desktop", arguments = "{\"steps\":[{\"action\":\"press\",\"text\":\"Tab\"}]}" } };
+        var second = new { index = 1, id = "call-b", type = "function",
+            function = new { name = "desktop", arguments = "{\"steps\":[{\"action\":\"scroll\",\"dy\":200}]}" } };
+        // The fragments of two calls arrive together, identified by index.
+        var data = SseDelta(SseCalls(first, second)) + SseFinish + "data: [DONE]\n\n";
+        var calls = (await ChatStream.Read(SseText(data), default))?["tool_calls"]!.AsArray();
+        Check(calls!.Count == 2 && (string?)calls[0]!["id"] == "call-a" && (string?)calls[1]!["id"] == "call-b", "two calls kept in order");
+    }
+
     static async Task StreamRefusals()
     {
         var pending = SseDelta(SseCalls(SseTool(SseArgs)));

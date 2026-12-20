@@ -26,9 +26,14 @@
                 "click",
                 "double_click",
                 "right_click",
+                "set_value",
+                "toggle",
+                "read_control",
+                "zoom",
                 "scroll",
                 "press",
                 "type",
+                "paste",
                 "label",
                 "box",
                 "line",
@@ -46,6 +51,12 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000
+            },
+            "element": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 80,
+              "description": "Index of a control in the hints, used instead of x and y."
             },
             "w": {
               "type": "number",
@@ -67,7 +78,7 @@
             },
             "seconds": {
               "type": "number",
-              "description": "Recording length, 1–15 seconds"
+              "description": "Recording length (1–15 s) or how long to wait (1–30 s)"
             }
           }
         }

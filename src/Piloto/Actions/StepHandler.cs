@@ -29,8 +29,9 @@ internal abstract class StepHandler
     /// <summary>Name of the action in the tool (<c>step.action</c>), unique in the dispatcher.</summary>
     internal abstract string Action { get; }
 
-    /// <summary>The step requires the text field (1–5000 characters); otherwise, "Invalid text".</summary>
+    /// <summary>The step requires nonempty text within the size limit for its action.</summary>
     protected virtual bool RequiresText => false;
+    protected virtual int TextLimit(string? text) => 5000;
 
     /// <summary>
     /// The step must carry a position (x, y in 0–1000); otherwise, "Invalid position". A position sent to any other
@@ -64,6 +65,12 @@ internal abstract class StepHandler
     internal virtual bool NeedsReview(Step step) => false;
 
     /// <summary>
+    /// The guard compares the target's crop with the reference frame before acting. A step that re-reads the target
+    /// through accessibility right before its input (set_value) does not need the pixel comparison.
+    /// </summary>
+    internal virtual bool ChecksFrame => true;
+
+    /// <summary>
     /// The input goes wherever Windows routes it, not to the screen (media keys): no repetition refusal, and an unchanged
     /// screen afterwards is not a failed input.
     /// </summary>
@@ -80,9 +87,11 @@ internal abstract class StepHandler
     /// </summary>
     internal void Validate(StepInput input)
     {
-        if (RequiresText && input.Text is not { Length: > 0 and <= 5000 }) throw new InvalidDataException("Invalid text");
+        input.CheckElement();
+        if (RequiresText && (string.IsNullOrEmpty(input.Text) || input.Text.Length > TextLimit(input.Text))) throw new InvalidDataException("Invalid text");
         ValidateBefore(input);
-        input.CheckPosition(RequiresPosition);
+        // An element index of the hints replaces the position.
+        input.CheckPosition(RequiresPosition && input.Element == null);
         ValidateAfter(input);
     }
 

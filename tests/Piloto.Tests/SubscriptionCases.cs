@@ -50,6 +50,14 @@ internal static partial class Scenarios
         public Action<JsonObject>? OnEvent { get; set; }
     }
     sealed class NoAccount : MockCodex { public override Task<bool> Account() => Task.FromResult(false); }
+    // A server that no longer has the kept thread.
+    sealed class NoResume : MockCodex
+    {
+        public override Task<JsonNode?> Request(string method, object? parameters = null) =>
+            method == "thread/resume"
+                ? Task.FromException<JsonNode?>(new System.IO.IOException("no such thread"))
+                : base.Request(method, parameters);
+    }
     static MockCodex VisionOnly() => new() { ModelList = r => r["data"]![0]!["inputModalities"] = new JsonArray("image") };
     static MockCodex Fast() => new() { ModelList = r => r["data"]![0]!["serviceTiers"] =
         new JsonArray(new JsonObject { ["id"] = "priority", ["name"] = "Fast" }) };
@@ -123,6 +131,7 @@ internal static partial class Scenarios
         var msgs = server.Messages;
         Check((bool?)msgs[1]["p"]!["ephemeral"] == true && (string?)msgs[1]["p"]!["approvalPolicy"] == "never", "ephemeral thread");
         Check(JsonNode.DeepEquals(msgs[2]["p"]!["input"]![0], JsonNode.Parse("""{"type":"image","url":"sample"}""")), "image first");
+        Check((string?)msgs[2]["p"]!["effort"] == "low", "low effort by default");
         await bot.Receive(ToolCall());
         Check(events.Count == 3 && Equals(events[0], "frame") && StepsEqual(events[1], LabelSteps) && Equals(events[2], "frame"),
             "frame, steps, frame");
@@ -151,6 +160,107 @@ internal static partial class Scenarios
             "tool result");
         await Rejects(() => bot.Receive(ToolCall()), "Duplicate");
     });
+    static readonly string Version = Piloto.Infrastructure.AppVersion.Current;
+    static Task SubPersistentResume() => Serial(async () =>
+    {
+        KeptThread? saved = new("mock", "kept-thread", Version);
+        var (bot, server, _, _) = SubClient(null, cb =>
+        {
+            cb.PersistentThread = true;
+            cb.LoadThread = () => saved;
+            cb.SaveThread = value => saved = value;
+        });
+        await bot.Ask("hello");
+        var resume = server.Messages.First(m => (string?)m["method"] == "thread/resume");
+        Check((string?)resume["p"]!["threadId"] == "kept-thread", "resumes the kept thread");
+        Check(server.Messages.All(m => (string?)m["method"] != "thread/start"), "no new thread");
+        Check(saved is { Model: "mock", Id: "kept-thread" }, "the thread stays kept");
+    });
+    static Task SubPersistentStart() => Serial(async () =>
+    {
+        KeptThread? saved = null;
+        var (bot, server, _, _) = SubClient(null, cb =>
+        {
+            cb.PersistentThread = true;
+            cb.LoadThread = () => saved;
+            cb.SaveThread = value => saved = value;
+        });
+        await bot.Ask("hello");
+        var start = server.Messages.First(m => (string?)m["method"] == "thread/start");
+        Check((bool?)start["p"]!["ephemeral"] == false, "a kept thread is not ephemeral");
+        Check(saved is { Model: "mock", Id: "test", Version: var v } && v == Version, "the new thread is saved: " + saved);
+    });
+    static Task SubPersistentOldVersion() => Serial(async () =>
+    {
+        // A thread of another app version keeps that version's tools: it is dropped.
+        KeptThread? saved = new("mock", "old-thread", "0.0.0-old");
+        var (bot, server, _, _) = SubClient(null, cb =>
+        {
+            cb.PersistentThread = true;
+            cb.LoadThread = () => saved;
+            cb.SaveThread = value => saved = value;
+        });
+        await bot.Ask("hello");
+        Check(server.Messages.All(m => (string?)m["method"] != "thread/resume"), "an old thread is not resumed");
+        Check(server.Messages.Any(m => (string?)m["method"] == "thread/start"), "a new thread is started");
+        Check(saved is { Id: "test", Version: var v } && v == Version, "the old thread is replaced: " + saved);
+    });
+    static Task SubPersistentFallback() => Serial(async () =>
+    {
+        KeptThread? saved = new("mock", "gone", Version);
+        var (bot, server, _, _) = SubClient(new NoResume(), cb =>
+        {
+            cb.PersistentThread = true;
+            cb.LoadThread = () => saved;
+            cb.SaveThread = value => saved = value;
+        });
+        await bot.Ask("hello");
+        Check(server.Messages.Any(m => (string?)m["method"] == "thread/start"), "a new thread is started");
+        Check(saved is { Model: "mock", Id: "test" }, "the refused thread is replaced: " + saved);
+    });
+
+    static Task SubEffort() => Serial(async () =>
+    {
+        var (bot, server, _, _) = SubClient(null, cb => cb.Effort = "high");
+        await bot.Ask("think hard");
+        Check((string?)Last(server)!["p"]!["effort"] == "high", "the chosen effort goes to the turn");
+    });
+
+    static Task SubQuietReuse() => Serial(async () =>
+    {
+        int frames = 0;
+        var (bot, server, _, _) = SubClient(null, cb =>
+        {
+            cb.Frame = () => { frames++; return Task.FromResult<string?>("sample"); };
+            cb.Act = (_, _) => Task.FromResult("fetched");
+        });
+        await bot.Ask("read the page");
+        Check(frames == 1, "one capture before the request");
+        await bot.Receive(ToolCall(1, JsonNode.Parse("""[{"action":"fetch","text":"https://example.com"}]""")));
+        Check(frames == 1, "a quiet batch reuses the capture");
+        var items = Last(server)!["result"]!["contentItems"]!.AsArray();
+        Check(items.Count == 1 && (string?)items[0]!["type"] == "inputText"
+            && ((string?)items[0]!["text"])!.Contains("No new screenshot"), "text only, no new capture said");
+        Check(server.Messages.All(m => (string?)m["method"] != "turn/steer"), "no steer without an image");
+    });
+    static Task SubAgentRetry() => Serial(async () =>
+    {
+        var acts = new List<Step[]>();
+        var (bot, server, _, _) = SubClient(null, cb =>
+        {
+            cb.AgentPrompt = "agent mode";
+            cb.Act = (steps, _) => { acts.Add(steps); return Task.FromResult(""); };
+        });
+        await bot.Ask("do it");
+        await bot.Receive(ToolCall(1, JsonNode.Parse("""[{"action":"fly"}]""")));
+        var first = Last(server)!["result"]!;
+        Check((bool?)first["success"] == false
+            && ((string?)first["contentItems"]![0]!["text"])!.Contains("This batch was not run"), "invalid batch: " + first.ToJsonString());
+        Check(acts.Count == 0, "nothing ran");
+        await bot.Receive(ToolCall(1, JsonNode.Parse("""[{"action":"label","x":10,"y":10,"text":"Hi"}]""")));
+        Check(acts.Count == 1 && acts[0][0].action == "label", "the corrected batch with the same id ran");
+    });
+
     static Task SubIdentical() => Serial(async () =>
     {
         var blue = Fixture("blue");
@@ -493,6 +603,22 @@ internal static partial class Scenarios
         await bot.Receive(ToolCall(2));
         Check(server.Messages.Count(m => (string?)m["method"] == "turn/steer") == count, "unchanged frame is not steered");
         bot.Close();
+
+        var game = SubClient(null, cb =>
+        {
+            cb.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AA==");
+            cb.Act = (_, _) => Task.FromResult("Selected option: Lua");
+        });
+        await game.Client.Ask("escolha");
+        game.Callbacks.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AQ==");
+        const string scene = """interact:[{"marks":[{"action":"text","x":100,"y":100,"text":"Lua"}],"targets":[{"id":"Lua","x":100,"y":100,"w":150,"h":100}]}]""";
+        await game.Client.Receive(ToolCall(1, new JsonArray(new JsonObject { ["action"] = "board", ["text"] = scene })));
+        var gesture = Last(game.Server)!["result"]!["contentItems"]!.AsArray();
+        Check(gesture.Count == 2 && (string?)gesture[0]!["text"] == "Selected option: Lua" &&
+            (string?)gesture[1]!["imageUrl"] == "data:image/jpeg;base64,AQ==" &&
+            game.Server.Messages.All(m => (string?)m["method"] != "turn/steer"), "click and image travel together");
+        game.Client.Close();
+
         var failing = SubClient(new SteerFails(), cb => cb.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AA=="));
         await failing.Client.Ask("look");
         var frames2 = new Queue<string>(["data:image/jpeg;base64,AQ=="]);

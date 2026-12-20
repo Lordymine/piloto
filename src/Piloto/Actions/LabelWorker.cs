@@ -12,7 +12,7 @@ namespace Piloto.Actions;
 /// </remarks>
 internal static class LabelWorker{
     /// <summary>
-    /// Binarizes the BGRA image (w×h, 4 bytes per pixel) in place: light text on a darker background becomes black, the rest
+    /// Binarizes the BGRA image (w×h, 4 bytes per pixel) in place: contrasting text of either polarity becomes black, the rest
     /// white, comparing each pixel with the mean of a 32 px window.
     /// </summary>
     internal static void Mask(byte[] data,int w,int h){
@@ -33,7 +33,7 @@ internal static class LabelWorker{
             for(int x=0;x<w;x++){
                 int left=Math.Max(0,x-16),right=Math.Min(w,x+16),i=y*w+x;
                 double mean=(integral[b+right]-integral[b+left]-integral[a+right]+integral[a+left])/(double)((right-left)*(bottom-top));
-                bool ink=gray[i]>194&&gray[i]>mean+33&&mean<165;
+                bool ink=gray[i]>194&&gray[i]>mean+33&&mean<165 || gray[i]<95&&gray[i]<mean-33&&mean>120;
                 data[i*4]=data[i*4+1]=data[i*4+2]=ink?(byte)0:(byte)255;
                 data[i*4+3]=255;
             }

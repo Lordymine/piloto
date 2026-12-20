@@ -6,7 +6,7 @@ Namespace `Piloto.Conversation`.
 Implements the "Live conversation" mode (off by default). Gemini Live (`LiveConversation`,
 a second client next to the connection's) listens to the microphone, sees the screen (≈1 frame/s), answers in voice and does
 simple actions; complex requests are delegated through the `delegar_ao_agente` tool to the connection's agent (ChatGPT via
-Codex), which runs through the bar's normal path and returns progress and result to the same call. With the Gemini Live
+Codex), which runs through the bar's normal path and returns progress silently. Only the final result requests speech. Explicit status questions still use `estado_do_agente`. With the Gemini Live
 connection itself, the mode only gives that connection a voice (no agent behind) and makes it continue when it only announces
 an action (`GeminiVoice`).
 

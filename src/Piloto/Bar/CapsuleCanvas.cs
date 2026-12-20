@@ -85,7 +85,16 @@ internal sealed class CapsuleCanvas
             using var line = new Pen(t.Divider);
             g.DrawLine(line, bar.Px(18), bar.Px(DividerY), ribbon.Width - bar.Px(18), bar.Px(DividerY));
         }
-        switch (bar.barState)
+        if (bar.Slim && bar.barState != CapsuleBar.BarState.Ready)
+        {
+            using var ring = new Pen(t.Accent, 2.5f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawArc(ring, 12 * s, 12 * s, 14 * s, 14 * s, still ? -45 : seconds * 360 % 360, 260);
+            if (bar.barState == CapsuleBar.BarState.Working)
+                TextRenderer.DrawText(g, Piloto.App.PilotContext.Tr("Working"), Fonts.Body(bar.Px(14), 600),
+                    new Rectangle(bar.Px(34), 0, bar.Px(bar.DisplayWidth - 69), capsule), t.Text,
+                    Line | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+        else switch (bar.barState)
         {
             case CapsuleBar.BarState.Listening when bar.Conversation.Conversing: PaintLive(g, s, seconds, still); break;
             case CapsuleBar.BarState.Listening: PaintWaves(g, s, seconds, still, capsule); break;

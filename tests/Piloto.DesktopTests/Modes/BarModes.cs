@@ -2,6 +2,19 @@
 // test of the same name in TestPilot and runs the bar's message loop until the test closes it.
 namespace Piloto.DesktopTests.Modes;
 
+internal sealed class WritingTestMode : BarMode
+{
+    internal override string Flag => "--writing-test";
+    protected override void Start(TestPilot ui) => ui.TestWriting();
+}
+
+/// <summary>Feed Brazilian Portuguese speech through the live microphone block handler without opening a device.</summary>
+internal sealed class BoardVoiceMode : BarMode
+{
+    internal override string Flag => "--board-voice";
+    protected override void Start(TestPilot ui) => ui.TestBoardVoice();
+}
+
 /// <summary>
 /// <c>--agent-test</c>: the agent mode loop on the bar with fake live clients — automatic continuation until "STATUS: done", the
 /// plan shown and closed, a question that stops the loop, limited idle continuations, the step and time limits, Stop with a
@@ -14,6 +27,30 @@ internal sealed class AgentTestMode : BarMode
     internal override string Flag => "--agent-test";
     /// <inheritdoc/>
     protected override void Start(TestPilot ui) => ui.TestAgent();
+}
+
+/// <summary>
+/// <c>--cursor-test</c>: the agent's own cursor overlay - shown at the pointer, eased to a new point,
+/// hidden again, with independent client input, click-through drawings and the interactive game.
+/// </summary>
+internal sealed class CursorTestMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--cursor-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestCursor();
+}
+
+/// <summary>
+/// <c>--delegate-test</c>: the delegate action end to end with fake live clients - the read-only sub-agent's answer
+/// comes back, its tool is filtered, a click is refused and its client is closed; no network, no real input.
+/// </summary>
+internal sealed class DelegateTestMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--delegate-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestDelegate();
 }
 
 /// <summary>
@@ -181,7 +218,7 @@ internal sealed class GuideTestMode : BarMode
 }
 
 /// <summary>
-/// <c>--tray-test</c>: the tray icon — the three pointer tolerance options, the menu's fixed items
+/// <c>--tray-test</c>: the tray icon — the four pointer modes, display picker, the menu's fixed items
 /// (updates, Stop, Exit), "Ocultar e parar" cancels the request and hides the bar, and restoring shows it again. Creates the icon in the
 /// notification area during the test.
 /// </summary>
@@ -230,4 +267,16 @@ internal sealed class OverlayTestMode : TestMode
     internal override string Flag => "--overlay-test";
     /// <inheritdoc/>
     protected override void Execute() => TestPilot.TestOverlay();
+}
+
+/// <summary>
+/// <c>--dictate-test</c>: dictation's typing half (the voice comes from the microphone): the bar takes the focus, a
+/// fixture window is the tracked target, and Dictate gives it the focus back and types there.
+/// </summary>
+internal sealed class DictateMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--dictate-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestDictate();
 }

@@ -15,6 +15,7 @@ internal sealed partial class ConversationService
     {
         /// <summary>The text asked of the agent (the goal, with the conversation context when there is one).</summary>
         internal readonly string Goal = goal;
+        internal bool PointingOnly { get; init; }
         /// <summary>Receives the "Passo concluído: …" notes; null when nobody is following.</summary>
         internal readonly IProgress<string>? Progress = progress;
         /// <summary>Completes with the outcome; continuations do not run inside whoever completes it.</summary>
@@ -23,6 +24,7 @@ internal sealed partial class ConversationService
         internal readonly HashSet<string> Reported = [];
     }
     PendingGoal? pendingGoal;
+    internal bool PointingOnly => pendingGoal?.PointingOnly == true;
     /// <summary>The goal the conversation delegated, while it runs.</summary>
     internal PendingGoal? Pending => pendingGoal;
     Outcome lastOutcome;
@@ -40,10 +42,10 @@ internal sealed partial class ConversationService
     /// ended: Finish (done, a question, a takeover) or StopAll (Stop, Esc, "pare", an error, a limit). One at a time
     /// ("ocupado"); runs on the UI thread.
     /// </summary>
-    internal async Task<AgentOutcome> RunAgentGoal(string goal, IProgress<string>? progress, CancellationToken ct)
+    internal async Task<AgentOutcome> RunAgentGoal(string goal, IProgress<string>? progress, CancellationToken ct, bool pointingOnly = false)
     {
         if (pendingGoal != null) return new(false, "ocupado", "O agente já está trabalhando em outro objetivo.");
-        var mine = pendingGoal = new PendingGoal(goal, progress);
+        var mine = pendingGoal = new PendingGoal(goal, progress) { PointingOnly = pointingOnly };
         using var registration = ct.Register(() => Context.OnUi(() => { if (pendingGoal == mine) Actions.StopAll("Cancelado."); }));
         quietRequest = true;
         Bar.Request = goal;
@@ -110,7 +112,9 @@ internal sealed partial class ConversationService
         catch (Exception e) { outcome = new(false, "falhou", e.Message); }
         DiagnosticLog.Write($"live conversation: result {outcome.Kind}");
         ConversationEvent?.Invoke("result:" + outcome.Kind);
-        call.Finish((outcome.Success ? "Concluído. " : "Não concluído (" + outcome.Kind + "). ") + AgentGoal.ParseReply(outcome.Text).Text,
-            !outcome.Success);
+        var result = AgentGoal.ParseReply(outcome.Text).Text;
+        if (!outcome.Success) result = "Não concluído (" + outcome.Kind + "). " + result;
+        else if (string.IsNullOrWhiteSpace(result)) result = "Concluído.";
+        call.Finish(result, !outcome.Success);
     }
 }

@@ -185,6 +185,7 @@ internal partial class BarWindow : Form, IPilotWindow
         FormClosed += (_, _) => Conversation.EndConversation();
         timer.Tick += (_, _) => Conversation.Tick();
         Connection.Load();
+        Shown += (_, _) => Actions.Driver.StartSession();
         AcceptButton = ask;
         timer.Tick += (_, _) => Actions.Tick();
         timer.Start();
@@ -193,7 +194,7 @@ internal partial class BarWindow : Form, IPilotWindow
         cancel.Click += (_, _) => Actions.StopAll("Cancelado.");
         screen.CheckedChanged += (_, _) => Actions.ResetPlan();
         // app.quit(): stop everything, then close once the running request has unwound.
-        FormClosing += (_, e) => { if (Actions.WorkPending) { Actions.StopAll(); e.Cancel = true; _ = CloseLater(); } };
+        FormClosing += (_, e) => { if (Actions.WorkPending) { Actions.Driver.EndRecovery(); Actions.StopAll(); e.Cancel = true; _ = CloseLater(); } };
     }
     async Task CloseLater() { await Task.Delay(50); if (!IsDisposed) Close(); }
     /// <summary>The services are disposed last, after every closing handler (the capsule's, the conversation's,
@@ -210,6 +211,7 @@ internal partial class BarWindow : Form, IPilotWindow
     bool IPilotWindow.SettingsOpen => settingsWindow != null;
     void IPilotWindow.OpenSettings(bool reconnect) => OpenSettings(reconnect);
     Visibility IPilotWindow.BarVisibility => BarVisibility;
+    void IPilotWindow.Reveal() => Reveal();
     void IPilotWindow.HideBar() => Hide();
     void IPilotWindow.MarkDone() => Capsule.MarkDone();
     void IPilotWindow.KeepTicking() => timer.Start();
@@ -229,6 +231,7 @@ internal partial class BarWindow : Form, IPilotWindow
         if (IsDisposed) return;
         if (InvokeRequired) { BeginInvoke(() => DisplayChanged(sender, e)); return; }
         if (Actions.WorkPending) Actions.StopAll(Tr("Display changed. Ask again."));
+        Actions.Driver.Displays.Choose(null);
         Capsule.SwitchMode(Capsule.compact);
     }
     /// <summary>Serves a second launch through the pipe (background loop): "stop" stops and hides the bar, anything
@@ -276,11 +279,13 @@ internal partial class BarWindow : Form, IPilotWindow
         Activate(); if (Capsule.compact) Widgets.Prompt.Focus(); else input.Focus();
     }
     /// <summary>
-    /// Handles the registered global shortcuts: 106 (Ctrl+Shift+Space) shows the bar and toggles the live conversation; 105
-    /// (Ctrl or Alt+Space) stops everything and hides when the bar or Settings is in front, otherwise shows the bar.
+    /// Handles the registered global shortcuts: 107 (Ctrl+Alt+D) starts or stops dictation; 106 (Ctrl+Shift+Space) shows the
+    /// bar and toggles the live conversation; 105 (Ctrl or Alt+Space) stops everything and hides when the bar or Settings is in
+    /// front, otherwise shows the bar.
     /// </summary>
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x312 && m.WParam == 107) { Voice.Dictate(); return; }
         if (m.Msg == 0x312 && m.WParam == 106) { Reveal(); Conversation.ToggleConversation(); return; }
         if (m.Msg == 0x312 && m.WParam == 105)
         {

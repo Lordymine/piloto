@@ -1,0 +1,225 @@
+{
+  "Version": 1,
+  "Scenes": [
+    {
+      "marks": [
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 385,
+          "y": 310,
+          "size": 40,
+          "color": "#C4B5FD",
+          "text": "Três cartas"
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 411,
+          "y": 410,
+          "size": 20,
+          "color": "#94A3B8",
+          "text": "Sorteio sem repetição"
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 447,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#7C3AED",
+          "text": "  Sortear  "
+        }
+      ],
+      "targets": [
+        {
+          "id": "Sortear",
+          "x": 435,
+          "y": 512,
+          "w": 135,
+          "h": 85,
+          "deal": [
+            1,
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 455,
+          "y": 330,
+          "size": 56,
+          "color": "#FBBF24",
+          "text": "Sol"
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 393,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#7C3AED",
+          "text": "  Sortear  "
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 550,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#475569",
+          "text": "  Fim  "
+        }
+      ],
+      "targets": [
+        {
+          "id": "Sortear",
+          "x": 380,
+          "y": 512,
+          "w": 140,
+          "h": 85,
+          "deal": [
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "id": "Fim",
+          "x": 537,
+          "y": 512,
+          "w": 105,
+          "h": 85
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 450,
+          "y": 330,
+          "size": 56,
+          "color": "#C4B5FD",
+          "text": "Lua"
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 393,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#7C3AED",
+          "text": "  Sortear  "
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 550,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#475569",
+          "text": "  Fim  "
+        }
+      ],
+      "targets": [
+        {
+          "id": "Sortear",
+          "x": 380,
+          "y": 512,
+          "w": 140,
+          "h": 85,
+          "deal": [
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "id": "Fim",
+          "x": 537,
+          "y": 512,
+          "w": 105,
+          "h": 85
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 445,
+          "y": 330,
+          "size": 56,
+          "color": "#38BDF8",
+          "text": "Mar"
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 393,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#7C3AED",
+          "text": "  Sortear  "
+        },
+        {
+          "action": "text",
+          "group": "cartas",
+          "x": 550,
+          "y": 530,
+          "size": 28,
+          "color": "#FFFFFF",
+          "backing": "#475569",
+          "text": "  Fim  "
+        }
+      ],
+      "targets": [
+        {
+          "id": "Sortear",
+          "x": 380,
+          "y": 512,
+          "w": 140,
+          "h": 85,
+          "deal": [
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "id": "Fim",
+          "x": 537,
+          "y": 512,
+          "w": 105,
+          "h": 85
+        }
+      ]
+    }
+  ],
+  "Index": 0,
+  "Turn": 1,
+  "Score": 0,
+  "Scored": false,
+  "History": [],
+  "Request": "Sorteie as cartas Sol, Lua e Mar sem repetir até mostrar as três.",
+  "OffsetX": 0,
+  "OffsetY": 0,
+  "PadSize": {
+    "Width": 0,
+    "Height": 0
+  }
+}

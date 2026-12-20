@@ -9,7 +9,7 @@ internal static partial class Scenarios{
     static List<string> SharedNames(string hint){
         int at=hint.IndexOf("[[",StringComparison.Ordinal);
         if(at<0)return [];
-        return Piloto.Compat.Js.Parse(hint[at..]) is System.Text.Json.Nodes.JsonArray rows?rows.Select(r=>(string?)r?[1]??"").ToList():[];
+        return Piloto.Compat.Js.Parse(hint[at..]) is System.Text.Json.Nodes.JsonArray rows?rows.Select(r=>(string?)r?[2]??"").ToList():[];
     }
     static void ControlGuards(){
         var bounds=new Rectangle(-100,10,1000,500);

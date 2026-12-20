@@ -22,6 +22,7 @@ internal sealed class ScrollHandler : StepHandler
     /// <inheritdoc/>
     internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
+        using var pin = context.Desktop.PinPointer(step.x != null ? context.Physical(step.x.Value, step.y!.Value) : context.Last);
         if (step.x != null)
         {
             await context.MoveTo(step);

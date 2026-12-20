@@ -194,6 +194,9 @@ internal interface IPilotWindow : IWin32Window
     /// <summary>The bar's visibility during actions.</summary>
     Piloto.Bar.Visibility BarVisibility { get; }
 
+    /// <summary>Shows the bar and gives it the focus (dictation, settings needs).</summary>
+    void Reveal();
+
     /// <summary>The second Esc: the bar hides.</summary>
     void HideBar();
 
