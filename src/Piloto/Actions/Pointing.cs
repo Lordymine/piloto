@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
 using System.Text.Json;
 using System.Diagnostics;
 namespace Piloto.Actions;
@@ -74,6 +76,75 @@ internal static class Pointing{
         var words=await Ocr(frame,token,timeout);
         return words==null?null:Match(words,label,frame.Width,frame.Height);
     }
+    // Local display only. Never use this result to click, type or authorize a desktop operation.
+    internal static Rectangle? VisibleLabel(IEnumerable<Word> words, string target) =>
+        LocateLine(words, target, out _, out _);
+
+    static Rectangle? LocateLine(IEnumerable<Word> words, string target, out bool ambiguous, out Rectangle? weak)
+    {
+        ambiguous = false;
+        weak = null;
+        static string Key(string value)
+        {
+            var decomposed = value.Normalize(System.Text.NormalizationForm.FormD);
+            string folded = Regex.Replace(decomposed, @"\p{Mn}", "").ToLowerInvariant();
+            return Regex.Replace(Regex.Replace(folded.Trim(), @"\s*\.\s*", "."), @"\s+", " ");
+        }
+        string label = Regex.Replace(Key(target), @"^(?:botao|the) | (?:button|link|tab)$", "");
+        if (label.Length < 2 || !label.Any(char.IsLetterOrDigit)) return null;
+        List<Word> line = [];
+        Rectangle? found = null;
+        foreach (var word in words)
+        {
+            if (!string.IsNullOrWhiteSpace(word.Text)) line.Add(word);
+            if (!word.Last) continue;
+            if (Key(string.Join(" ", line.Select(w => w.Text))) == label)
+            {
+                if (found != null || weak != null || line.Any(w => w.Rect.Width < 1 || w.Rect.Height < 1))
+                {
+                    ambiguous = true;
+                    return null;
+                }
+                var area = line.Select(w => w.Rect).Aggregate(Rectangle.Union);
+                if (line.Any(w => w.Confidence < .78)) weak = area;
+                else found = area;
+            }
+            line.Clear();
+        }
+        return found;
+    }
+
+    internal static async Task<Rectangle?> ReadArea(Bitmap frame, string label, CancellationToken token)
+    {
+        var words = await Ocr(frame, token, 4000);
+        var hit = LocateLine(words ?? [], label, out bool ambiguous, out var weak);
+        if (ambiguous || token.IsCancellationRequested || hit != null) return hit;
+        try
+        {
+            var engine = OcrEngine.TryCreateFromUserProfileLanguages();
+            if (engine == null || frame.Width > OcrEngine.MaxImageDimension || frame.Height > OcrEngine.MaxImageDimension)
+                return null;
+            using var writer = new Windows.Storage.Streams.DataWriter();
+            writer.WriteBytes(Review.Capture(frame, new Plan("ocr", "", 0, 0)).Pixels);
+            using var pixels = SoftwareBitmap.CreateCopyFromBuffer(writer.DetachBuffer(), BitmapPixelFormat.Bgra8,
+                frame.Width, frame.Height, BitmapAlphaMode.Ignore);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(3000);
+            var result = await engine.RecognizeAsync(pixels).AsTask(timeout.Token);
+            // Windows OCR provides word bounds without a confidence score. Require a unique complete line.
+            var lines = result.Lines.SelectMany(line => line.Words.Select((word, index) =>
+            {
+                var r = word.BoundingRect;
+                var rect = Rectangle.FromLTRB((int)r.Left, (int)r.Top, (int)Math.Ceiling(r.Right), (int)Math.Ceiling(r.Bottom));
+                return new Word(word.Text, 1, rect, index == line.Words.Count - 1);
+            }));
+            var second = VisibleLabel(lines, label);
+            return weak == null || second != null && weak.Value.IntersectsWith(second.Value) ? second : null;
+        }
+        catch (Exception e) when (e is OperationCanceledException or System.Runtime.InteropServices.ExternalException or
+            InvalidOperationException or ArgumentException or UnauthorizedAccessException) { return null; }
+    }
+
     static async Task<Word[]?> Ocr(Bitmap frame,CancellationToken token,int timeout=700){
         var info=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Piloto.exe"),"--ocr"){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true

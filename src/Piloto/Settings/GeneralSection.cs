@@ -1,5 +1,4 @@
 // The general options: the General section of the settings window.
-using Piloto.Actions;
 using Piloto.Bar;
 using Piloto.Connection;
 using Piloto.Infrastructure;
@@ -29,13 +28,13 @@ internal sealed class GeneralSection : SettingsSection
     internal GeneralSection(SettingsWindow window) : base(window, "Options", "optionsPage")
     {
         pointerMode.Items.AddRange([new SpeedOption("sensitive", Tr("Sensitive · 5 px")),
-            new SpeedOption("standard", Tr("Standard · 10 px")), new SpeedOption("controller", Tr("Controller · 16 px"))]);
+            new SpeedOption("standard", Tr("Standard · 10 px")), new SpeedOption("controller", Tr("Controller · 16 px")), new SpeedOption("independent", Tr("Independent pointer"))]);
         themeChoice.Items = [Tr("Light"), Tr("Dark"), Tr("System")];
         idleTime.Items.AddRange(IdleChoices.Select(m => m + " min").ToArray());
         shortcutHint.Text = Tr("Ctrl + Space; Alt + Space if the first one is taken");
-        pointerHint.Text = Tr("How much you need to move for Piloto to stop and hand back control");
+        pointerHint.Text = Tr("Use Esc to stop. Pixel modes share your mouse and pause on movement.");
         recentHint.Text = Tr("The last 3 completed requests appear when you open the bar");
-        var pointerRow = new SettingsRow(Tr("Sensitivity to your mouse"), pointerMode) { Name = "pointerRow", FieldWidth = 220 };
+        var pointerRow = new SettingsRow(Tr("Pointer mode"), pointerMode) { Name = "pointerRow", FieldWidth = 220 };
         pointerRow.Hint(pointerHint);
         var versionRow = new SettingsRow("", checkUpdates) { Name = "versionRow" };
         versionRow.Title.DataBindings.Add("Text", appVersion, "Text");
@@ -73,7 +72,7 @@ internal sealed class GeneralSection : SettingsSection
             catch (Exception e)
             {
                 Revert(() => pointerMode.SelectedItem = pointerMode.Items.Cast<SpeedOption>()
-                    .FirstOrDefault(o => o.Id == InputGuard.Mode(Str(Config["pointerMode"]))));
+                    .FirstOrDefault(o => o.Id == Pilot.Services.Actions.PointerMode));
                 Warning(Tr(e.Message));
             }
         };
@@ -123,7 +122,7 @@ internal sealed class GeneralSection : SettingsSection
     {
         UpdateProgress(Pilot.Services.Updates.Progress);
         shortcut.Text = Pilot.shortcutLabel;
-        var mode = InputGuard.Mode(Str(Config["pointerMode"]) ?? "standard");
+        var mode = Pilot.Services.Actions.PointerMode;
         pointerMode.SelectedItem = pointerMode.Items.Cast<SpeedOption>().FirstOrDefault(o => o.Id == mode) ?? pointerMode.Items[1];
         appVersion.Text = "Piloto " + AppVersion.Current;
         automaticUpdates.Checked = True(Config["automaticUpdates"]);

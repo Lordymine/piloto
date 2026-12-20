@@ -1,0 +1,164 @@
+[
+  {
+    "marks": [
+      {
+        "action": "box",
+        "x": 120,
+        "y": 215,
+        "w": 760,
+        "h": 390,
+        "color": "#54DAD6",
+        "width": 3
+      },
+      {
+        "action": "text",
+        "x": 260,
+        "y": 132,
+        "text": "Mantenha pressionado para acelerar. Solte para deslizar.",
+        "size": 24,
+        "color": "#E3F7FF"
+      },
+      {
+        "action": "fill",
+        "x": 170,
+        "y": 680,
+        "w": 190,
+        "h": 90,
+        "color": "#254676",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 216,
+        "y": 705,
+        "text": "Esquerda",
+        "size": 25,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "fill",
+        "x": 405,
+        "y": 680,
+        "w": 190,
+        "h": 90,
+        "color": "#254676",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 451,
+        "y": 705,
+        "text": "Direita",
+        "size": 25,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "fill",
+        "x": 640,
+        "y": 680,
+        "w": 190,
+        "h": 90,
+        "color": "#146653",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 686,
+        "y": 705,
+        "text": "Concluir",
+        "size": 25,
+        "color": "#FFFFFF"
+      }
+    ],
+    "targets": [
+      {
+        "id": "Esquerda",
+        "x": 170,
+        "y": 680,
+        "w": 190,
+        "h": 90,
+        "drive": {
+          "body": "esfera",
+          "ax": -820,
+          "ay": 0
+        }
+      },
+      {
+        "id": "Direita",
+        "x": 405,
+        "y": 680,
+        "w": 190,
+        "h": 90,
+        "drive": {
+          "body": "esfera",
+          "ax": 820,
+          "ay": 0
+        }
+      },
+      {
+        "id": "Concluir",
+        "x": 640,
+        "y": 680,
+        "w": 190,
+        "h": 90
+      }
+    ],
+    "motion": {
+      "x": 120,
+      "y": 215,
+      "w": 760,
+      "h": 390,
+      "bodies": [
+        {
+          "id": "esfera",
+          "x": 500,
+          "y": 410,
+          "size": 80,
+          "gravity": 0,
+          "damping": 0.18,
+          "bounce": 0.86,
+          "vx": 0,
+          "vy": 0,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 25,
+              "y": 25,
+              "w": 950,
+              "h": 950,
+              "color": "#137EAB",
+              "fill": "#137EAB"
+            },
+            {
+              "action": "ellipse",
+              "x": 65,
+              "y": 50,
+              "w": 830,
+              "h": 830,
+              "color": "#22C7E4",
+              "fill": "#22C7E4"
+            },
+            {
+              "action": "ellipse",
+              "x": 140,
+              "y": 95,
+              "w": 580,
+              "h": 580,
+              "color": "#75E8FA",
+              "fill": "#75E8FA"
+            },
+            {
+              "action": "ellipse",
+              "x": 220,
+              "y": 160,
+              "w": 230,
+              "h": 230,
+              "color": "#FFFFFF",
+              "fill": "#FFFFFF"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -63,8 +63,8 @@ internal static class Capture
     /// </summary>
     internal static Bitmap Screen(bool cursor = true)
     {
-        // The GPU path first (Windows Graphics Capture); the CPU copy below when it is unavailable.
-        if (GraphicsCapture.Screen() is { } captured)
+        // Short-lived WGC sessions flash a capture border on each snapshot. Keep GPU capture opt-in.
+        if (Environment.GetEnvironmentVariable("PILOTO_GPU_CAPTURE") == "1" && GraphicsCapture.Screen() is { } captured)
         {
             if (cursor) DrawPointer(captured);
             return captured;

@@ -19,7 +19,12 @@ namespace Piloto.Actions;
 internal sealed record Step(string action, string? text = null, double? x = null, double? y = null,
     double? w = null, double? h = null, int? dy = null, int? seconds = null, double? x2 = null, double? y2 = null,
     double[][]? path = null, string? target = null, int? level = null, int? change = null, bool? mute = null,
-    int? element = null);
+    int? element = null)
+{
+    // Assigned by the local pointer only. Never accepted from a model or serialized.
+    internal WindowPointer.Caret? Caret { get; init; }
+    internal bool DeleteSelection { get; init; }
+}
 // volume carries target (master or an app name), level 0–100, change ±1–100 and mute.
 
 /// <summary>
@@ -189,6 +194,9 @@ internal static class StepRules
                 throw new InvalidDataException("Unsupported action");
             var input = new StepInput(handler.Action, s, catalog);
             handler.Validate(input);
+            if (list.Count > 1 && handler.Action == "board" &&
+                (input.Text!.StartsWith("choose:", StringComparison.Ordinal) || input.Text.StartsWith("interact:", StringComparison.Ordinal)))
+                throw new InvalidDataException("Ask for a choice in a separate tool call and wait for the answer.");
             result[i] = input.Build();
             if (input.Accepted is { } entries) candidates.AddOrUpdate(result[i], entries);
         }
@@ -361,6 +369,7 @@ internal static class StepRules
             "click" => s.x == null ? new Plan("ponteiro", "Clique", 0, 0) : new Plan("clicar", "Clique", X(), Y()),
             "double_click" => new Plan("duplo", "Clique duplo", X(), Y()),
             "right_click" => new Plan("direito", "Clique direito", X(), Y()),
+            "append_text" => new Plan("acrescentar", s.text ?? "", X(), Y()),
             "set_value" => new Plan("valor", s.text ?? "", X(), Y()),
             "toggle" => new Plan("ativar", "", X(), Y()),
             "read_control" => new Plan("ler", "", X(), Y()),

@@ -29,8 +29,9 @@ internal abstract class StepHandler
     /// <summary>Name of the action in the tool (<c>step.action</c>), unique in the dispatcher.</summary>
     internal abstract string Action { get; }
 
-    /// <summary>The step requires the text field (1–5000 characters); otherwise, "Invalid text".</summary>
+    /// <summary>The step requires nonempty text within the size limit for its action.</summary>
     protected virtual bool RequiresText => false;
+    protected virtual int TextLimit(string? text) => 5000;
 
     /// <summary>
     /// The step must carry a position (x, y in 0–1000); otherwise, "Invalid position". A position sent to any other
@@ -87,7 +88,7 @@ internal abstract class StepHandler
     internal void Validate(StepInput input)
     {
         input.CheckElement();
-        if (RequiresText && input.Text is not { Length: > 0 and <= 5000 }) throw new InvalidDataException("Invalid text");
+        if (RequiresText && (string.IsNullOrEmpty(input.Text) || input.Text.Length > TextLimit(input.Text))) throw new InvalidDataException("Invalid text");
         ValidateBefore(input);
         // An element index of the hints replaces the position.
         input.CheckPosition(RequiresPosition && input.Element == null);

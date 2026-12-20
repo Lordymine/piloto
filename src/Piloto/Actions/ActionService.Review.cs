@@ -31,7 +31,8 @@ internal sealed partial class ActionService
     /// <summary>The guard of all steps, created on first use.</summary>
     internal StepGuard Guard => stepGuard ??= new StepGuard(new ControlAccess(new WindowsControls(), 2000),
         () => Piloto.Desktop.Monitors.All,
-        ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step));
+        ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step))
+        { IndependentFields = () => PointerMode == "independent", TrackLabel = Driver.MarkLocated, PointPixels = Driver.PointPixels };
     /// <summary>The executor of all batches, created on first use.</summary>
     internal Executor Executor => executor ??= new Executor(Driver, Guard, Shortcuts, () => approval != null,
         () => { liveWatch?.Dispose(); liveWatch = null; }, DelegateTask, SetZoom);
@@ -72,20 +73,17 @@ internal sealed partial class ActionService
     {
         steps = StepRules.Validate(StepRules.Nodes(steps));
         using var guard = new StepGuard(new ControlAccess(new WindowsControls(), 2000),
-            () => Piloto.Desktop.Monitors.All, ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step));
+            () => Piloto.Desktop.Monitors.All, ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step))
+        { IndependentFields = () => PointerMode == "independent", TrackLabel = Driver.MarkLocated, PointPixels = Driver.PointPixels };
         var executor = new Executor(Driver, guard, Shortcuts, () => approval != null,
             () => { liveWatch?.Dispose(); liveWatch = null; });
         var context = new ActionContext(executor, Driver, guard, false, null, steps.Length, ct, subagent: true);
-        Piloto.Desktop.CursorOverlay.Shared.ShowAt(((IDesktop)Driver).Cursor());
-        try
+        using var pointer = Driver.BeginPointer(steps, false);
+        for (int index = 0; index < steps.Length; index++)
         {
-            for (int index = 0; index < steps.Length; index++)
-            {
-                context.Index = index;
-                if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
-            }
+            context.Index = index;
+            if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
         }
-        finally { Piloto.Desktop.CursorOverlay.Shared.HideOverlay(); }
         return context.Result;
     }
 
@@ -109,12 +107,21 @@ internal sealed partial class ActionService
     // media("frame") rejects after 25 s with "Screen capture timed out."
     async Task<object?> ReadFrame()
     {
+        Point? pointer = PointerMode == "independent" ? ((IDesktop)Driver).Cursor() : null;
         var capture = Task.Run(() =>
         {
             using var timing = Piloto.Infrastructure.Timing.Shared.Measure("capture.frame");
             using var bare = Piloto.Desktop.Capture.Screen(cursor: false);
             using var full = (Bitmap)bare.Clone();
-            Piloto.Desktop.Capture.DrawPointer(full);
+            if (pointer is Point p)
+            {
+                using var graphics = Graphics.FromImage(full);
+                var scale = CursorOverlay.ScaleAt(p);
+                using var arrow = CursorOverlay.AgentImage(scale);
+                var hotspot = CursorOverlay.Hotspot(scale);
+                graphics.DrawImageUnscaled(arrow, p - (Size)Monitors.All.Location - new Size(hotspot, hotspot));
+            }
+            else Piloto.Desktop.Capture.DrawPointer(full);
             var frame = new CapturedFrame(Piloto.Desktop.Capture.Scaled(full), Piloto.Desktop.Capture.Scaled(bare));
             // Encode the JPEG here, on the worker: the UI thread only reads the cached data URL later.
             _ = frame.Url;
@@ -140,6 +147,8 @@ internal sealed partial class ActionService
     internal async Task<string> Execute(Step[] steps, bool localOnly, CancellationToken ct, WindowsApp? picked = null,
         WindowsApps.Budget? budget = null)
     {
+        if (Conversation.PointingOnly && steps.Any(s => s.action is not ("label" or "board" or "line" or "box" or "zoom")))
+            throw new PausedException("Este pedido permite apenas apontar na tela.");
         // One catalog budget per request or model batch (never one inherited from another request's context).
         budget ??= new WindowsApps.Budget();
         var validated = new WindowsApp[]?[steps.Length];
@@ -174,8 +183,12 @@ internal sealed partial class ActionService
                         validated[i] = now;
                     }
         }
+        if (steps is not [{ action: "board", text: string payload }] ||
+            !payload.StartsWith("interact:", StringComparison.Ordinal))
+            Driver.RetireInteraction();
         bool own = source == null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var pointer = Driver.BeginPointer(steps, localOnly);
         if (own) source = linked;
         try
         {
@@ -195,10 +208,7 @@ internal sealed partial class ActionService
         var actions = steps.Where(s => s.action != "answer").ToArray();
         if (actions.Length == 0) { lastResult = ""; return; }
         await Guard.Observe(frame == null ? null : new CapturedFrame(Piloto.Desktop.Capture.Scaled(frame)));
-        // The agent's own pointer while it acts (the system cursor is hidden meanwhile).
-        Piloto.Desktop.CursorOverlay.Shared.ShowAt(((IDesktop)Driver).Cursor());
-        try { lastResult = await Execute(actions, false, ct); }
-        finally { Piloto.Desktop.CursorOverlay.Shared.HideOverlay(); }
+        lastResult = await Execute(actions, false, ct);
         if (lastResult.Length > 0 && plan == null) Status = lastResult;
     }
 
@@ -222,6 +232,7 @@ internal sealed partial class ActionService
         if (!background && park && BarVisibility.Park()) await Task.Delay(55);
         if (token != epoch || approval != null) return null;
         int count = reviewCount;
+        if (!background) ObservedWindow = GetForegroundWindow();
         var frame = (!background ? Guard.TakeFrame() as CapturedFrame : null) ?? (CapturedFrame)(await ReadFrame())!;
         return token == epoch && count == reviewCount && approval == null ? frame : null;
     }
@@ -272,11 +283,22 @@ internal sealed partial class ActionService
         var step = proposal.Step;
         var p = StepRules.ToPlan(step);
         bool click = step.action.Contains("click");
-        Bitmap? picture = (click || step.action == "copy_region") && proposal.Frame is CapturedFrame frame
+        var reviewApp = frozen;
+        if (proposal.Item?.VisiblePoint is Point at)
+        {
+            using var shield = WindowsControls.Shield?.Invoke();
+            var root = GetAncestor(WindowFromPoint(at), 2);
+            reviewApp = new Destination(root, ProcessOf(root));
+        }
+        Bitmap? picture = (click || proposal.Item?.VisiblePoint != null || step.action == "copy_region") && proposal.Frame is CapturedFrame frame
             ? Review.Capture(frame.Seen, step).Picture(step) : null;
         string title = Tr(step.action switch
         {
-            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "set_value" => "Set value", "toggle" => "Toggle control", "read_control" => "Read control", "record" => "Record screen",
+            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "append_text" =>
+                step.DeleteSelection ? (step.Caret is { All: true } ? "Apagar todo o campo" : "Apagar seleção do Piloto") :
+                step.Caret is { All: true } ? "Substituir todo o campo" :
+                step.Caret is { Selected: true } ? "Substituir seleção do Piloto" :
+                step.Caret != null ? "Inserir na posição do Piloto" : "Acrescentar ao fim do campo", "set_value" => "Set value", "toggle" => "Toggle control", "read_control" => "Read control", "record" => "Record screen",
             "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "paste" => "Paste text", "drag" => "Drag",
                 "window" => "Close window", "write_file" => "Write file", "edit_file" => "Edit file", "clipboard" => "Read clipboard",
                 "remember" => "Remember", "forget" => "Forget", "open_path" => "Open file", "download" => "Download file", "mcp" => "Use MCP tool",
@@ -295,8 +317,13 @@ internal sealed partial class ActionService
             : step.action == "clipboard" ? Tr("The clipboard text goes to the model")
             : step.action == "write_file" ? Piloto.Actions.Handlers.WriteFileHandler.Parse(step.text).Path
             : step.action == "edit_file" ? Piloto.Actions.Handlers.EditFileHandler.Parse(step.text).Path
+            : step.Caret != null && step.text is "\r\n" or "\r" ? "Quebra de linha"
+            : step.Caret != null && step.text == " " ? "Espaço"
             : step.text ?? "";
-        var panel = new ReviewPanel(title, details, picture, frozen.Name);
+        if (proposal.Item?.VisiblePoint != null) details = proposal.Item.Name + " · " + details;
+        if (step.Caret is { Selected: true, All: false } range)
+            details += $" · intervalo {range.Start + 1}–{range.End} (UTF-16)";
+        var panel = new ReviewPanel(title, details, picture, reviewApp.Name);
         // The panel keeps clear of the point the step acts on.
         if (step.x is double sx && step.y is double sy)
         {
@@ -324,6 +351,7 @@ internal sealed partial class ActionService
     /// </summary>
     internal void Finish(string message)
     {
+        Driver.RetireInteraction();
         // disarm(); busy = false; a finished request also ends the wait for a second Esc.
         escapeArmed = false;
         recoveries = 0;

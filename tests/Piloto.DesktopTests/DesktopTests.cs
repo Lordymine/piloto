@@ -7,6 +7,9 @@ namespace Piloto.DesktopTests;
 /// </summary>
 partial class TestPilot
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetWindowDisplayAffinity(nint window, out uint affinity);
+
     /// <summary>
     /// Shows the annotation layer (caption and box) and throws if it doesn't appear or if the foreground window changes (--overlay-test).
     /// </summary>
@@ -51,7 +54,7 @@ partial class TestPilot
     /// step's task, which ends on accept, decline or expiry. Captures the real screen. Used by --bar-test, --review-test, --desktop,
     /// --theme-test and --ui-audit.
     /// </summary>
-    internal async Task<Task> ProposeModel(Piloto.Actions.Step step)
+    internal async Task<Task> ProposeModel(Piloto.Actions.Step step, params Piloto.Actions.Step[] more)
     {
         Freeze();
         // As in Work: release() leaves the bar before a model acts, or the takeover check sees the focused bar.
@@ -61,7 +64,7 @@ partial class TestPilot
         int mine = epoch;
         async Task Run()
         {
-            try { using var frame = Piloto.Desktop.Capture.Screen(); await RunModelSteps([step], frame, request.Token); }
+            try { using var frame = Piloto.Desktop.Capture.Screen(); await RunModelSteps([step, .. more], frame, request.Token); }
             catch (Exception e) { bool current = mine == epoch; ResetPlan(); if (current) status.Text = e.Message; }
             finally { if (source == request) source = null; }
         }
@@ -127,15 +130,57 @@ partial class TestPilot
     /// </summary>
     public void TestTray()
     {
-        Shown += (_, _) => BeginInvoke(() =>
+        Shown += (_, _) => BeginInvoke(async () =>
         {
             try
             {
                 SetupTray();
                 var entries = tray!.ContextMenuStrip!.Items.OfType<ToolStripMenuItem>().ToArray();
-                var group = entries.Single(i => i.Text == "Tolerância do ponteiro");
-                if (group.DropDownItems.Count != 3 || group.DropDownItems.OfType<ToolStripMenuItem>()
+                var group = entries.Single(i => i.Text == Tr("Pointer mode"));
+                if (group.DropDownItems.Count != 4 || group.DropDownItems.OfType<ToolStripMenuItem>()
                     .Count(i => i.Checked) != 1) throw new TestFailureException("pointer options");
+                var display = entries.Single(i => i.Text == Tr("Drawing display…"));
+                var monitor = Screen.PrimaryScreen!;
+                void Pick(string name)
+                {
+                    bool clicked = false;
+                    using var attempt = new System.Windows.Forms.Timer { Interval = 100 };
+                    attempt.Tick += (_, _) =>
+                    {
+                        if (Application.OpenForms.OfType<Piloto.App.DisplayPicker>().SingleOrDefault() is not { } form) return;
+                        attempt.Stop();
+                        if (GetWindowDisplayAffinity(form.Handle, out uint affinity) && affinity == 0x11 &&
+                            form.Controls.Find(name, true).SingleOrDefault() is Button choice &&
+                            (name == "auto" || choice.Image is { Width: > 0 and <= 128, Height: > 0 and <= 64 }))
+                        {
+                            clicked = true;
+                            choice.PerformClick();
+                        }
+                        else form.Close();
+                    };
+                    attempt.Start();
+                    display.PerformClick();
+                    if (!clicked) throw new TestFailureException("missing display preview or choice");
+                }
+                Pick(monitor.DeviceName);
+                if (Acts.Driver.Displays.Preferred != monitor.DeviceName || Acts.Driver.BoardArea != monitor.WorkingArea)
+                    throw new TestFailureException("display preference not applied");
+                const string scene = """interact:[{"marks":[{"action":"text","text":"Pronto","x":450,"y":450}],"targets":[{"id":"Pronto","x":400,"y":400,"w":200,"h":200}]}]""";
+                var play = Acts.Execute([new Piloto.Actions.Step("board", scene)], false, CancellationToken.None);
+                await Task.Delay(150);
+                var board = Application.OpenForms.OfType<InteractionBoard>().Single();
+                await WaitForTargets(board);
+                if (board.Canvas != monitor.WorkingArea || board.Input.Bounds != monitor.WorkingArea)
+                    throw new TestFailureException($"incorrect canvas {board.Canvas}, input {board.Input.Bounds}");
+                var center = new Point(board.Width / 2, board.Height / 2);
+                SendMessage(board.Input.Handle, 0x201, 1, WindowPointer.Pack(center));
+                SendMessage(board.Input.Handle, 0x202, 0, WindowPointer.Pack(center));
+                if (!(await play.WaitAsync(TimeSpan.FromSeconds(4))).Contains("Pronto", StringComparison.Ordinal))
+                    throw new TestFailureException("selected display missed click");
+                Console.WriteLine("OK interaction canvas, hit bounds and click on selected display");
+                Pick("auto");
+                if (Acts.Driver.Displays.Preferred != null) throw new TestFailureException("automatic display not restored");
+                Console.WriteLine("OK tray display preview, capture exclusion flag, choose monitor and return to automatic");
                 // Run from bin/ there are no updates: the item says so and is disabled.
                 if (!entries.Any(i => i.Text == Tr("Check for Updates…") || i.Text == Piloto.Infrastructure.UpdateService.Unavailable && !i.Enabled)
                     || !entries.Any(i => i.Text == Tr("Stop"))
@@ -310,8 +355,95 @@ partial class TestPilot
     public static void Fixture()
     {
         using var form = new Form { Text = "test-", StartPosition = FormStartPosition.CenterScreen };
-        var field = new TextBox { Dock = DockStyle.Top, AccessibleName = "Campo" };
-        field.TextChanged += (_, _) => form.Text = "test-" + field.Text;
+        if (Environment.GetCommandLineArgs().Contains("--pointer-surface"))
+        {
+            form.FormBorderStyle = FormBorderStyle.None;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Bounds = Environment.GetCommandLineArgs().Contains("--pointer-user")
+                ? new Rectangle(30, 180, 240, 200) : new Rectangle(320, 180, 240, 200);
+            form.TopMost = true;
+            form.Text = "surface";
+            form.MouseMove += (_, e) =>
+            {
+                if (e.Location != form.PointToClient(Cursor.Position)) form.Text = $"hover-{e.X}-{e.Y}";
+            };
+            form.MouseDown += (_, _) => form.Text = "down";
+            form.MouseUp += (_, _) => form.Text = "up";
+            form.MouseWheel += (_, _) => form.Text = "wheel";
+            Application.Run(form);
+            return;
+        }
+        if (Environment.GetCommandLineArgs().Contains("--painted-label"))
+        {
+            form.TopMost = true;
+            form.ClientSize = new Size(620, 280);
+            form.BackColor = Color.White;
+            var caption = "Atlas.pdf";
+            form.Paint += (_, e) =>
+            {
+                using var font = new Font("Arial", 32);
+                e.Graphics.DrawString(caption, font, Brushes.Black, 198, 110);
+            };
+            form.MouseDown += (_, _) => { caption = "Outra linha"; form.Invalidate(); };
+            Application.Run(form);
+            return;
+        }
+        TextBoxBase field = Environment.GetCommandLineArgs().Contains("--rich-field")
+            ? new RichTextBox { Text = "Alpha\nBeta", DetectUrls = false } : new TextBox();
+        field.Dock = DockStyle.Top;
+        field.AccessibleName = "Campo";
+        // WM_SETTEXT on multiline Edit may not raise TextChanged. Observe the actual value.
+        using var observe = new System.Windows.Forms.Timer { Interval = 30 };
+        if (field is RichTextBox || Environment.GetCommandLineArgs().Contains("--multiline"))
+        {
+            field.Multiline = true;
+            field.Height = 44;
+            if (field is RichTextBox formatted)
+            {
+                formatted.Select(0, 5);
+                formatted.SelectionColor = Color.Red;
+                formatted.Select(6, 4);
+                form.MouseDown += (_, args) =>
+                {
+                    if (args.Button == MouseButtons.Right) formatted.Text = "Bravo\nação\nfim";
+                };
+            }
+            string previous = "";
+            observe.Tick += (_, _) =>
+            {
+                if (field.Text == previous) return;
+                previous = field.Text;
+                form.Text = "test-" + previous.ReplaceLineEndings("|");
+                if (field is RichTextBox rich && rich.Text.EndsWith("fim", StringComparison.Ordinal))
+                {
+                    var start = rich.SelectionStart;
+                    var count = rich.SelectionLength;
+                    rich.Select(0, 5);
+                    if (rich.SelectionColor.ToArgb() == Color.Red.ToArgb()) form.Text += "-red";
+                    rich.Select(start, count);
+                }
+            };
+            observe.Start();
+        }
+        else field.TextChanged += (_, _) => form.Text = "test-" + field.Text;
+        if (Environment.GetCommandLineArgs().Contains("--two-fields"))
+        {
+            var mine = new TextBox { Dock = DockStyle.Top, AccessibleName = "Usuário", Text = "meu" };
+            field.Text = "agente";
+            form.Controls.Add(field);
+            form.Controls.Add(mine);
+            form.TopMost = true;
+            form.Shown += (_, _) => { form.Activate(); mine.Focus(); };
+            form.MouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right) field.Focus();
+                else if (e.Button == MouseButtons.Left) mine.Focus();
+            };
+            Application.Run(form);
+            return;
+        }
+        form.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) form.Text = "fixture-down"; };
+        form.MouseUp += (_, e) => { if (form.Text == "fixture-down") form.Text = "fixture-up"; };
         var button = new Button { Text = "Exemplo", Dock = DockStyle.Bottom };
         button.Click += (_, _) => form.Text = "clicked";
         var check = new CheckBox { Text = "Marcar", Dock = DockStyle.Bottom };
@@ -322,6 +454,23 @@ partial class TestPilot
         var second = new RadioButton { Text = "Dois", Dock = DockStyle.Bottom };
         first.CheckedChanged += (_, _) => { if (first.Checked) form.Text = "radio-um"; };
         second.CheckedChanged += (_, _) => { if (second.Checked) form.Text = "radio-dois"; };
+        if (Environment.GetCommandLineArgs().Contains("--user-field"))
+        {
+            var screen = Screen.PrimaryScreen!.WorkingArea;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Bounds = new Rectangle(screen.Left + 8, screen.Bottom - 260, 220, 240);
+            form.TopMost = true;
+            field.Text = "meu texto";
+            field.LostFocus += (_, _) => form.Text = "lost focus";
+        }
+        if (Environment.GetCommandLineArgs().Contains("--file-list"))
+        {
+            form.TopMost = true;
+            form.MouseDown += (_, e) => { if (e.Button == MouseButtons.Right) button.Focus(); };
+            var files = new ListBox { Left = 8, Top = 68, Height = 55, Width = 220 };
+            files.Items.AddRange(["Agenda.docx", "Relatorio.pdf", "Projetos", "Anotações", "Listas", "Mapas", "Recibos", "Outros"]);
+            form.Controls.Add(files);
+        }
         form.Controls.Add(button);
         form.Controls.Add(check);
         form.Controls.Add(first);

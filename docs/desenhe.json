@@ -1,0 +1,16 @@
+[
+  {
+    "marks": [
+      {"action":"text","text":"Sua vez de desenhar","x":546,"y":133,"size":26,"color":"#78E6FF"},
+      {"action":"text","text":"Desfazer","x":552,"y":753,"size":18,"color":"#F5D398"},
+      {"action":"text","text":"Limpar","x":687,"y":753,"size":18,"color":"#FF9D94"},
+      {"action":"text","text":"Enviar","x":830,"y":753,"size":18,"color":"#74E9BA"}
+    ],
+    "targets": [
+      {"kind":"sketch","id":"desenho","x":540,"y":215,"w":390,"h":495},
+      {"kind":"undo","id":"Desfazer","x":540,"y":738,"w":120,"h":70},
+      {"kind":"clear","id":"Limpar","x":675,"y":738,"w":120,"h":70},
+      {"kind":"submit","id":"Enviar","x":810,"y":738,"w":120,"h":70}
+    ]
+  }
+]

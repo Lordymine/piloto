@@ -344,7 +344,7 @@ internal static partial class Scenarios
         var item = tool["parameters"]!["properties"]!["steps"]!["items"]!;
         Check(item["properties"]!["action"]!["enum"]!.AsArray().Any(a => (string?)a == "drag") && item["properties"]!["x2"] != null
             && item["properties"]!["path"]!["maxItems"]!.GetValue<int>() == 64, "agent tool has drag");
-        Check(!DesktopCommands.DesktopTool.ToJsonString().Contains("\"drag\"") && !RealtimeLive.Instructions.Contains("drag"),
+        Check(!DesktopCommands.DesktopTool.ToJsonString().Contains("\"drag\"") && !RealtimeLive.Instructions.Contains("drag presses the left button") && RealtimeLive.Instructions.Contains("interact:"),
             "default tool and prompt unchanged");
         Check(AgentGoal.Instructions(30, 5).Contains("drag presses the left button"), "agent prompt describes drag");
         Check(StepRules.ToPlan(drag).action == "arrastar", "review plan for a drag");

@@ -5,11 +5,24 @@ namespace Piloto.Tests;
 /// <summary>The parsing of BrowserHandler.</summary>
 public sealed class BrowserHandlerTests
 {
+    /// <summary>Private browser input requires one selector and cannot mix with scripts.</summary>
+    [Fact]
+    public void PrivateBrowserInput()
+    {
+        var input = BrowserHandler.Parse("""{"click":"#city","insert":"São José"}""").Input;
+        Assert.Equal("#city", input?.Selector);
+        Assert.Equal("São José", input?.Insert);
+        Assert.Null(BrowserHandler.Parse("""{"click":"button"}""").Input?.Insert);
+        foreach (var invalid in new[] { """{"insert":"x"}""", """{"click":" "}""", """{"click":"a","script":"1"}""",
+            """{"click":"a","insert":3}""", """{"click":"a","insert":null}""" })
+            Assert.Throws<InvalidDataException>(() => BrowserHandler.Parse(invalid));
+    }
+
     /// <summary>The URL is optional (without it the open page is reused) and the script is optional (blank means none).</summary>
     [Fact]
     public void ParsesTheOptionalUrlScriptAndClose()
     {
-        var (url, script, close) = BrowserHandler.Parse("{\"url\":\"https://example.com/a\",\"script\":\"document.title\"}");
+        var (url, script, close, _) = BrowserHandler.Parse("{\"url\":\"https://example.com/a\",\"script\":\"document.title\"}");
         Assert.Equal("https://example.com/a", url!.AbsoluteUri);
         Assert.Equal("document.title", script);
         Assert.False(close);

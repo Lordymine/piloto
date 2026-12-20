@@ -165,8 +165,7 @@ internal sealed class AgentSection : SettingsSection
                 .AddBelow(conversationClear)) { Name = "conversationCard" });
         agentNote.Text =
             Tr(
-            "Piloto asks only when information is missing or before sending, buying or deleting. Stop, Esc or moving the mouse ends the " +
-            "goal.");
+            "Piloto asks only when information is missing or before sending, buying or deleting. Stop or Esc ends the goal.");
         stepsSlider.Range(AgentGoal.MinSteps, AgentGoal.MaxStepsLimit, 1, 5);
         minutesSlider.Range(AgentGoal.MinMinutes, AgentGoal.MaxMinutes, 1, 2);
         stepsSlider.ValueChanged += () =>

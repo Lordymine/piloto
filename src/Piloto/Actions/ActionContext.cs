@@ -46,6 +46,7 @@ internal sealed class ActionContext
     internal Point Last { get; set; }
     /// <summary>The pointer as seen by the step's first takeover check (used to align a click).</summary>
     internal Point Observed { get; set; }
+    internal bool KeyboardStep { get; set; }
     /// <summary>Index of the running step.</summary>
     internal int Index { get; set; }
     /// <summary>The text returned to the model or to the bar.</summary>
@@ -70,8 +71,9 @@ internal sealed class ActionContext
         var current = Desktop.Cursor();
         if (reviewed) Last = current;
         Token.ThrowIfCancellationRequested();
+        if (Mode != Desktop.PointerMode) throw new PausedException("Paused · Pointer mode changed.");
         if (InputGuard.Moved(Mode, Desktop.Logical(Last), Desktop.Logical(current)) || !ownerFocus && Desktop.BarFocused()
-            || Desktop.Typing())
+            || (Mode != "independent" || KeyboardStep) && Desktop.Typing())
             throw new PausedException("Paused · You took control"
                 + (Environment.GetEnvironmentVariable("PILOTO_DEBUG") == "1"
                 ? $" moved={InputGuard.Moved(Mode, Last, current)} bar={Desktop.BarFocused()} typing={Desktop.Typing()}" : ""));
@@ -107,7 +109,11 @@ internal sealed class ActionContext
     }
 
     /// <summary>Moves the pointer to the step's (x, y): one jump, or 16 frames with the slow pointer.</summary>
-    internal Task MoveTo(Step step) => Glide(Physical(step.x!.Value, step.y!.Value), Desktop.Slow ? 16 : 1, drag: false);
+    internal async Task MoveTo(Step step)
+    {
+        await Glide(Physical(step.x!.Value, step.y!.Value), Desktop.Slow ? 16 : 1, drag: false);
+        if (Mode == "independent") await Desktop.Arrive(Token);
+    }
 
     /// <summary>Pointer input (click, scroll): moves the bar away if needed and aligns the pointer with the observed one.</summary>
     internal async Task Park()

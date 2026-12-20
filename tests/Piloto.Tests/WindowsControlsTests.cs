@@ -73,6 +73,27 @@ internal static partial class Scenarios
 
     static async Task UiaComparesEntireControl()
     {
+        var probe = new Bridge();
+        var at = new Point(-260, 59);
+        var query = probe.Adapter.FieldAt(at, CancellationToken.None);
+        var request = JsonNode.Parse(probe.Lines.Single())!;
+        Check((bool)request["visibleField"]! && (int)request["x"]! == at.X && (int)request["y"]! == at.Y &&
+            request["set"] == null, "probe only requested point");
+        var field = uiaControl with { Role = "textbox" };
+        probe.Send(SnapshotJson(ControlJson(field)));
+        await Settle();
+        probe.Close();
+        Check((await query)?.Controls.Single() == field, "visible field found");
+        var moved = new Bridge();
+        var write = moved.Adapter.SetValue(uiaTarget with { Target = field, VisiblePoint = at }, "private text", CancellationToken.None);
+        var approval = JsonNode.Parse(moved.Lines.Single())!;
+        Check((int)approval["x"]! == at.X && (int)approval["y"]! == at.Y &&
+            !moved.Lines.Single().Contains("private text"), "same point before value");
+        moved.Send(SnapshotJson(ControlJson(field, new { x = -240 })));
+        await Settle();
+        moved.Close();
+        Check(!await write && moved.Lines.Count == 1, "changed field gets no value");
+
         foreach (var method in new[] { "matches", "press" })
         {
             var child = new Bridge();

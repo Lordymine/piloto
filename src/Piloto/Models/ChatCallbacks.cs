@@ -20,6 +20,9 @@ internal sealed class ChatCallbacks
 {
     /// <summary>The id of the chosen model ("" when the client picks the first available one).</summary>
     internal string Model = "";
+    internal Func<LiveWriting>? StartWriting;
+    internal Func<LiveDrawing>? StartDrawing, StartInteraction;
+    internal Func<string, Task<bool>>? InteractionResult;
     /// <summary>The reasoning effort of the model ("low", "medium" or "high"), chosen in the Agent settings.</summary>
     internal string Effort = "low";
     /// <summary>The effort name accepted: low, medium or high (anything else is low).</summary>

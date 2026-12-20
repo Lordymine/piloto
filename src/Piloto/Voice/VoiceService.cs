@@ -205,7 +205,7 @@ internal sealed partial class VoiceService : PilotService
     internal void ReleaseTranscriber() => voice?.Dispose();
 
     /// <summary>A review opened or closed: clips and blocks captured before it never reach anyone.</summary>
-    internal void ReviewChanged() { voice?.Advance(); clientBlocks?.Reset(); }
+    internal void ReviewChanged() { voice?.Advance(); clientBlocks?.Reset(); ResetBoardAudio(); }
 
     // ---- the wake word ----
 
@@ -290,6 +290,7 @@ internal sealed partial class VoiceService : PilotService
         // A new spoken request replaces running work through Work(), like a typed one; only the app picker
         // keeps it out.
         if (Actions.Launcher.Selecting) return;
+        if (Actions.Driver.AnswerChoice(raw)) return;
         Actions.ResetPlan();
         Bar.Request = raw;
         await Actions.Work(false);
@@ -370,7 +371,8 @@ internal sealed partial class VoiceService : PilotService
             // Half duplex while the voice plays: a quiet block becomes silence, so the model does not hear itself.
             echo.Headset = Conversation.LiveHeadset;
             var heard = echo.Admit(block, Connection.SpeakerPlaying) ? block : new byte[block.Length];
-            client.Audio(Conversation.GeminiVoiceBlock(heard));
+            if (!FeedBoard(heard, client.Rate, generation))
+                client.Audio(Conversation.GeminiVoiceBlock(heard));
         };
     }
 
@@ -379,6 +381,7 @@ internal sealed partial class VoiceService : PilotService
     {
         var old = clientMic;
         if (old == null) return;
+        ResetBoardAudio();
         clientMic = null; liveLevel = 0;
         (old as IDisposable)?.Dispose();
         Bar.MicrophoneChoosable = true; Bar.ShowMicrophone(false);

@@ -111,7 +111,11 @@ internal sealed class LiveRunMode : BarMode
     /// <inheritdoc/>
     internal override string Flag => "--live-run";
     /// <summary>Calls TestLiveRun with the value of --sandbox and whether --stop-only is present.</summary>
-    protected override void Start(TestPilot ui) => ui.TestLiveRun(Value("--sandbox"), Args.Contains("--stop-only"));
+    protected override void Start(TestPilot ui)
+    {
+        if (Args.Contains("--single-reply")) ui.TestSingleReply();
+        else ui.TestLiveRun(Value("--sandbox"), Args.Contains("--stop-only"));
+    }
 }
 
 /// <summary>

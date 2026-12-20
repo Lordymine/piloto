@@ -27,7 +27,7 @@ internal static class Map
     /// </summary>
     internal record Entry(string Id,string Name,string Role,Box Area,bool Loose=false);
     /// <summary>A control mapped in the window: window, original entry, clean name, area and center in 0–1000.</summary>
-    internal record Item(string Window,Entry Target,string Name,Box Area,int X,int Y);
+    internal record Item(string Window,Entry Target,string Name,Box Area,int X,int Y,Point? VisiblePoint=null);
     /// <summary>A "point to …" request: the label and, in the Chinese form, the button name without the suffix.</summary>
     internal record Query(string Label,string? Button=null);
     static readonly Regex Sensitive=new(
@@ -187,8 +187,22 @@ internal static class Map
         // The English grammar first; the bar then adds Portuguese prefixes, whose articles are Portuguese only.
         var m=Regex.Match(Js.Trim(text),Js.Re(@"^(?:point (?:to|at)|highlight) (?:the )?([^\n\r\u2028\u2029]{1,160}?)\s*[.?]?$"),
             RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-        if(!m.Success&&!strict)m=Regex.Match(Js.Trim(text),
-            Js.Re(@"^(?:aponte para|destaque) (?:o |a )?([^\n\r\u2028\u2029]{1,160}?)\s*[.?]?$"),RegexOptions.IgnoreCase);
+        if(!m.Success&&!strict){
+            var request=Js.Trim(text.Split("\n\nContexto da conversa:",2,StringSplitOptions.None)[0]);
+            request=Regex.Replace(request, @"\bcom (?:uma? )?seta\b(?= +(?:onde|o arquivo|a pasta|o bot[aã]o)|[.?!]*$)", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            m=Regex.Match(request,
+                @"^(?:piloto,? +)?(?:por favor,? +)?(?:(?:voc[eê] +)?(?:pode|consegue|poderia) +)?(?:me +)?" +
+                @"(?:(?:mostra[r]?|mostre|indique|indicar|sinalize|marque)(?: +(?:pra|para) mim)?(?: +(?:na|na minha) tela)?(?: +onde (?:est[aá]|estava|fica|t[aá])|(?= +(?:o |a )?(?:arquivo|pasta|botão|botao) ))|" +
+                @"(?:aponte|aponta[r]?)(?: +(?:pra|para))?(?: +onde (?:est[aá]|estava|fica|t[aá]))?|destaque|onde (?:est[aá]|estava|fica|t[aá])|cad[eê]) +" +
+                @"(?:o |a )?(?:arquivo |pasta )?([^\n\r\u2028\u2029]{1,160}?)(?: +(?:aqui )?na (?:minha )?tela)?(?:,? por favor)?[.?!]*$",
+                RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            if(m.Success){
+                var label=m.Groups[1].Value.Trim(' ','"','\'','“','”');
+                label=Regex.Replace(label, @" +ponto +(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g|mp[34]|json|html?)$", ".$1",
+                    RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+                return label.Length>0&&label.Length<=limit?new(label):null;
+            }
+        }
         if(m.Success)return m.Groups[1].Length<=limit?new(m.Groups[1].Value):null;
         if(language is not("auto" or "zh" or "zh-Hans" or "zh-Hant"))return null;
         m=Regex.Match(Js.Trim(text),@"^[请請]?指出([^\n\r\u2028\u2029]{1,158})(按钮|按鈕)[。！？.!?]?$");
@@ -198,9 +212,24 @@ internal static class Map
         return new(button+m.Groups[2].Value,button);
     }
     /// <summary>The only item whose name (or name + role) matches the request, case-insensitively; null if zero or several.</summary>
-    internal static Item? Find(IEnumerable<Item> items,Query query){
+    internal static Item? Find(IEnumerable<Item> items, Query query) => Unique(Candidates(items, query));
+
+    internal static List<Item> Candidates(IEnumerable<Item> items, Query query)
+    {
         bool Eq(string a,string b)=>Js.Lower(a)==Js.Trim(Js.Lower(b));
-        return Unique(items.Where(i=>query.Button!=null?i.Target.Role=="button"&&(Eq(i.Name,query.Label)||Eq(i.Name,query.Button))
-            :Eq(i.Name,query.Label)||Eq(i.Name+" "+i.Target.Role,query.Label)));
+        var candidates=items.Where(i=>query.Button!=null?i.Target.Role=="button"&&(Eq(i.Name,query.Label)||Eq(i.Name,query.Button))
+            :Eq(i.Name,query.Label)||Eq(i.Name+" "+i.Target.Role,query.Label)).Take(2).ToList();
+        if (candidates.Count > 0 || query.Button != null) return candidates;
+        var button = Regex.Match(query.Label, @"^bot[aã]o\s+(.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (button.Success)
+            return items.Where(i => i.Target.Role == "button" && Eq(i.Name, button.Groups[1].Value)).Take(2).ToList();
+
+        // Speech frequently omits a file extension or diacritics. Reject ambiguous spellings.
+        static string Fold(string text) => new string(Js.Normalize(text, NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray());
+        var label = Fold(query.Label);
+        return items.Where(i => i.Target.Role == "listitem" &&
+            (Eq(Fold(i.Name), label) || Eq(Fold(Path.GetFileNameWithoutExtension(i.Name)), label))).Take(2).ToList();
     }
 }

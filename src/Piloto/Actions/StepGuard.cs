@@ -16,6 +16,10 @@ internal interface IControlAdapter
 {
     /// <summary>Reads the active window's controls; null when there is no reading (no window or an error).</summary>
     Task<Snapshot?> Snapshot(CancellationToken ct);
+    /// <summary>Only the visible field under a physical point. No enumeration of other windows.</summary>
+    Task<Snapshot?> FieldAt(Point point, CancellationToken ct) => Task.FromResult<Snapshot?>(null);
+    /// <summary>Read-only lookup outside the active window, without sharing other controls.</summary>
+    Task<Snapshot?> Locate(Map.Query query, CancellationToken ct) => Task.FromResult<Snapshot?>(null);
     /// <summary>Snapshot with the agent's extra roles (adapters without them return the ordinary snapshot).</summary>
     Task<Snapshot?> Snapshot(bool extended, CancellationToken ct) => Snapshot(ct);
     /// <summary>Checks whether the target control is still there, with the same name, role and position.</summary>
@@ -28,6 +32,10 @@ internal interface IControlAdapter
     Task<bool> Toggle(Map.Item target, Func<Task> check, CancellationToken ct) => Task.FromResult(false);
     /// <summary>Writes <paramref name="text"/> into the target field through accessibility; false when it could not be written.</summary>
     Task<bool> SetValue(Map.Item target, string text, CancellationToken ct) => Task.FromResult(false);
+    Task<Piloto.Desktop.WindowPointer.Caret?> Navigate(Piloto.Desktop.WindowPointer.Caret caret, string key, CancellationToken ct)
+        => Task.FromResult<Piloto.Desktop.WindowPointer.Caret?>(null);
+    /// <summary>Appends to a verified native field without global input.</summary>
+    Task<bool> AppendText(Map.Item target, string text, Piloto.Desktop.WindowPointer.Caret? caret, CancellationToken ct) => Task.FromResult(false);
     /// <summary>Releases the adapter's resources (called when the access is closed).</summary>
     void Close() { }
 }
@@ -71,6 +79,8 @@ internal sealed class ControlAccess(IControlAdapter? adapter, int? limit = null)
     /// <summary>Snapshot of the active window (cancels the previous operation); null on timeout or failure.</summary>
     public Task<Snapshot?> Snapshot(bool extended = false) => Run("snapshot", (a, ct) => extended ? a.Snapshot(true, ct) : a.Snapshot(ct));
     /// <summary>Checks the target's identity; false if another operation is pending, on timeout or on error.</summary>
+    public Task<Snapshot?> Locate(Map.Query query) => Run("locate", (a, ct) => a.Locate(query, ct));
+    public Task<Snapshot?> FieldAt(Point point) => Run("field_at", (a, ct) => a.FieldAt(point, ct));
     public Task<bool> Matches(Map.Item target) => Run("matches", (a, ct) => a.Matches(target, ct));
     /// <summary>Native activation of the target; false when it could not be confirmed (the caller never repeats the click).</summary>
     public Task<bool> Press(Map.Item target, Func<Task> check) => Run("press", (a, ct) => a.Press(target, check, ct));
@@ -78,6 +88,11 @@ internal sealed class ControlAccess(IControlAdapter? adapter, int? limit = null)
     public Task<ElementInfo?> Element(Map.Item target) => Run("read", (a, ct) => a.Element(target, ct));
     /// <summary>Native toggle of the target; false when it could not be confirmed (the caller never repeats it).</summary>
     public Task<bool> Toggle(Map.Item target, Func<Task> check) => Run("toggle", (a, ct) => a.Toggle(target, check, ct));
+    public Task<Piloto.Desktop.WindowPointer.Caret?> Navigate(Piloto.Desktop.WindowPointer.Caret caret, string key) =>
+        Run("navigate", (a, ct) => a.Navigate(caret, key, ct));
+    /// <summary>Native append. RichEdit offsets and the resulting text are verified in the helper.</summary>
+    public Task<bool> AppendText(Map.Item target, string text, Piloto.Desktop.WindowPointer.Caret? caret) =>
+        Run("append_text", (a, ct) => a.AppendText(target, text, caret, ct));
     /// <summary>Native value write into the target; false when it could not be confirmed (the caller never repeats it).</summary>
     public Task<bool> SetValue(Map.Item target, string text) => Run("set_value", (a, ct) => a.SetValue(target, text, ct));
 }
@@ -146,6 +161,8 @@ internal sealed class StepGuard : IDisposable
     readonly Func<Approval, Task<bool>> approve;
     readonly Func<object, object?, Step, bool> patchMatches;
     readonly Action<Step> showLabel;
+    internal Action<Step, Map.Item>? TrackLabel { get; init; }
+    internal Func<string, CancellationToken, Task<bool>>? PointPixels { get; init; }
     readonly Func<int, CancellationToken, Task> delay;
     /// <summary>Reads the current screen frame; replaceable, so the tests can interleave a reset.</summary>
     internal Func<Task<object?>> Read;
@@ -189,6 +206,19 @@ internal sealed class StepGuard : IDisposable
         access.Dispose();
     }
 
+    internal Func<bool>? IndependentFields { get; init; }
+
+    async Task<Map.Item?> VisibleField(double x, double y)
+    {
+        if (bounds() is not Rectangle area || area.Width <= 0 || area.Height <= 0) return null;
+        var point = new Point(area.Left + Math.Min(area.Width - 1, (int)Math.Round(x * area.Width / 1000, MidpointRounding.AwayFromZero)),
+            area.Top + Math.Min(area.Height - 1, (int)Math.Round(y * area.Height / 1000, MidpointRounding.AwayFromZero)));
+        var snapshot = await access.FieldAt(point);
+        if (snapshot?.Controls is not [{ Loose: false }]) return null;
+        var field = Map.FieldHit(Map.Build(snapshot.Window, snapshot.Controls, area, true), x, y);
+        return field == null ? null : field with { VisiblePoint = point };
+    }
+
     async Task<List<Map.Item>> ReadMap(bool extended = false, Observation? into = null)
     {
         if (bounds() is not Rectangle area) return [];
@@ -205,9 +235,24 @@ internal sealed class StepGuard : IDisposable
         // strict: the English grammar only; the bar alone also accepts its Portuguese forms.
         if (Map.PointTarget(text, language, strict) is not Map.Query target) return false;
         var signal = Signal;
-        var item = Map.Find(await ReadMap(), target);
+        var matches = Map.Candidates(await ReadMap(extended: true), target);
+        if (signal.IsCancellationRequested || matches.Count > 1) return false;
+        var item = matches.SingleOrDefault();
+        if (item == null && bounds() is Rectangle area)
+        {
+            var visible = await access.Locate(target);
+            if (visible == null && PointPixels != null && target.Button == null && !signal.IsCancellationRequested)
+                return await PointPixels(target.Label, signal);
+            if (visible?.Controls is not [{ Loose: false } entry]) return false;
+            item = Map.Find(Map.Build(visible.Window, visible.Controls, area, true), target);
+            if (item != null)
+                item = item with { VisiblePoint = new Point((int)Math.Floor(entry.Area.X + entry.Area.Width / 2),
+                    (int)Math.Floor(entry.Area.Y + entry.Area.Height / 2)) };
+        }
         if (item == null || signal.IsCancellationRequested || !await access.Matches(item) || signal.IsCancellationRequested) return false;
-        showLabel(new Step("label", target.Label, item.X, item.Y));
+        var step = new Step("label", target.Label, item.X, item.Y);
+        if (TrackLabel != null) TrackLabel(step, item);
+        else showLabel(step);
         return true;
     }
 
@@ -266,7 +311,14 @@ internal sealed class StepGuard : IDisposable
         else if (click && step.x != null && current != null)
         {
             var action = handler?.Action;
-            item = action == "set_value" ? Map.FieldHit(await ReadMap(true), step.x.Value, step.y!.Value)
+            if (action == "append_text" || action == "set_value" && IndependentFields?.Invoke() == true)
+            {
+                if (current.Map != null) await current.Map;
+                signal.ThrowIfCancellationRequested();
+                item = await VisibleField(step.x.Value, step.y!.Value);
+                if (item == null) throw new PausedException("Paused · No writable field at that point.");
+            }
+            else item = action == "set_value" ? Map.FieldHit(await ReadMap(true), step.x.Value, step.y!.Value)
                 : action == "toggle" ? Map.ActivateHit(await ReadMap(true), step.x.Value, step.y!.Value)
                 : Map.Hit(await (current.Map ??= ReadMap()), step.x.Value, step.y!.Value);
         }
@@ -297,10 +349,10 @@ internal sealed class StepGuard : IDisposable
         // This also protects unlabelled controls and apps with no accessibility API.
         var now = await Read();
         signal.ThrowIfCancellationRequested();
-        if (Handler(step)?.ChecksFrame != false && !patchMatches(frame!, now, step)) Stale();
+        if ((item?.VisiblePoint != null || Handler(step)?.ChecksFrame != false) && !patchMatches(frame!, now, step)) Stale();
         await check(false);
         if (item == null) return new Before(Frame: frame, Resolved: step);
-        if (CenterButton(step, item)) return await PressNatively(item, check, signal);
+        if (CenterButton(step, item)) return (await PressNatively(item, check, signal)) with { Resolved = step };
         return new Before(Frame: frame, Target: item, Resolved: step);
     }
 
@@ -358,11 +410,30 @@ internal sealed class StepGuard : IDisposable
         Signal.ThrowIfCancellationRequested();
     }
 
+    internal async Task<Piloto.Desktop.WindowPointer.Caret> Navigate(Piloto.Desktop.WindowPointer.Caret caret, string key)
+    {
+        Signal.ThrowIfCancellationRequested();
+        var moved = await access.Navigate(caret, key);
+        Signal.ThrowIfCancellationRequested();
+        return moved ?? throw new PausedException("Paused · Could not verify the private selection.");
+    }
+
+    internal async Task AppendText(Before before, string text, Piloto.Desktop.WindowPointer.Caret? caret)
+    {
+        if (before.Target is not { VisiblePoint: not null, Target.Role: "textbox" } target ||
+            !await access.AppendText(target, text, caret))
+            throw new PausedException("Paused · Couldn’t verify the append. Inspect the field before trying again.");
+        Signal.ThrowIfCancellationRequested();
+    }
+
     internal async Task SetValue(Before before, string text)
     {
 
         if (before.Target == null) throw new PausedException("Paused · No field under the point.");
-        if (!await access.SetValue(before.Target, text)) throw new PausedException("Paused · Couldn’t set this field. Nothing was written.");
+        if (!await access.SetValue(before.Target, text))
+            throw new PausedException(before.Target.VisiblePoint == null
+                ? "Paused · Couldn’t set this field. Nothing was written."
+                : "Paused · Couldn’t verify this field. Check the value before trying again.");
         Signal.ThrowIfCancellationRequested();
     }
 
@@ -376,7 +447,7 @@ internal sealed class StepGuard : IDisposable
         signal.ThrowIfCancellationRequested();
         var now = await Read();
         signal.ThrowIfCancellationRequested();
-        if (Handler(step)?.ChecksFrame != false && !patchMatches(before.Frame!, now, step)) Stale();
+        if ((before.Target?.VisiblePoint != null || Handler(step)?.ChecksFrame != false) && !patchMatches(before.Frame!, now, step)) Stale();
     }
 
     /// <summary>

@@ -2,6 +2,19 @@
 // test of the same name in TestPilot and runs the bar's message loop until the test closes it.
 namespace Piloto.DesktopTests.Modes;
 
+internal sealed class WritingTestMode : BarMode
+{
+    internal override string Flag => "--writing-test";
+    protected override void Start(TestPilot ui) => ui.TestWriting();
+}
+
+/// <summary>Feed Brazilian Portuguese speech through the live microphone block handler without opening a device.</summary>
+internal sealed class BoardVoiceMode : BarMode
+{
+    internal override string Flag => "--board-voice";
+    protected override void Start(TestPilot ui) => ui.TestBoardVoice();
+}
+
 /// <summary>
 /// <c>--agent-test</c>: the agent mode loop on the bar with fake live clients — automatic continuation until "STATUS: done", the
 /// plan shown and closed, a question that stops the loop, limited idle continuations, the step and time limits, Stop with a
@@ -18,7 +31,7 @@ internal sealed class AgentTestMode : BarMode
 
 /// <summary>
 /// <c>--cursor-test</c>: the agent's own cursor overlay - shown at the pointer, eased to a new point,
-/// hidden again - with the system cursor restored. Moves the real pointer and returns it.
+/// hidden again, with independent client input, click-through drawings and the interactive game.
 /// </summary>
 internal sealed class CursorTestMode : BarMode
 {
@@ -205,7 +218,7 @@ internal sealed class GuideTestMode : BarMode
 }
 
 /// <summary>
-/// <c>--tray-test</c>: the tray icon — the three pointer tolerance options, the menu's fixed items
+/// <c>--tray-test</c>: the tray icon — the four pointer modes, display picker, the menu's fixed items
 /// (updates, Stop, Exit), "Ocultar e parar" cancels the request and hides the bar, and restoring shows it again. Creates the icon in the
 /// notification area during the test.
 /// </summary>

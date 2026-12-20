@@ -14,10 +14,11 @@ internal abstract class AnnotationHandler : StepHandler
     internal override bool ChecksControlFirst => false;
 
     /// <inheritdoc/>
-    internal override Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
+    internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
-        context.Desktop.Mark(step);
-        return Task.FromResult(true);
+        await context.Desktop.Annotate(step, context.Token);
+        context.Token.ThrowIfCancellationRequested();
+        return true;
     }
 }
 

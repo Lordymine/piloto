@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
+using Piloto.Actions;
 namespace Piloto.Desktop;
 
 /// <summary>The UI Automation helper of WindowsControls, run in a process of its own as "Piloto --uia".</summary>
@@ -46,6 +47,12 @@ internal static class UiaWorker
         [DllImport("user32.dll")] static extern nint SetThreadDpiAwarenessContext(nint context);
         [DllImport("user32.dll")] static extern nint GetAncestor(nint window, int flags);
         [DllImport("user32.dll")] static extern nint WindowFromPoint(Pixel point);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern nint SendMessageTimeout(nint window, uint message, nint param, string text,
+            uint flags, uint timeout, out nint result);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+        static extern nint SendNumber(nint window, uint message, nint param, nint data,
+            uint flags, uint timeout, out nint result);
         struct Pixel { public int x, y; }
 
         public string window = "";
@@ -74,7 +81,8 @@ internal static class UiaWorker
         readonly bool extended;
         // A targeted probe: every role is mapped for it, even outside a snapshot.
         readonly bool targeted;
-        public ActiveWindow(int self, bool extended = false, bool targeted = false)
+        readonly Pixel? fieldPoint;
+        public ActiveWindow(int self, bool extended = false, bool targeted = false, (int X, int Y)? point = null)
         {
             this.self = self;
             this.extended = extended;
@@ -82,7 +90,8 @@ internal static class UiaWorker
             if (extended) remaining = 768;
             // PER_MONITOR_AWARE_V2 keeps the native hit test in UIA physical pixels.
             if (SetThreadDpiAwarenessContext(-4) == 0) throw new InvalidOperationException();
-            handle = GetForegroundWindow();
+            if (point is { } p) fieldPoint = new Pixel { x = p.X, y = p.Y };
+            handle = CurrentRoot();
             if (GetWindowThreadProcessId(handle, out owner) == 0) owner = 0;
             if (self <= 0 || owner == self || owner <= 0 || !Active()) throw new InvalidOperationException();
             root = AutomationElement.FromHandle(handle);
@@ -92,6 +101,7 @@ internal static class UiaWorker
             {
                 window = Identity(root, owner + ":" + app.StartTime.Ticks + ":" + handle);
                 sensitive = Sensitive(app.ProcessName);
+                if (sensitive && fieldPoint != null) throw new InvalidOperationException();
             }
             foreach (var property in new[] { AutomationElement.ControlTypeProperty, AutomationElement.ProcessIdProperty,
                 AutomationElement.IsPasswordProperty,
@@ -99,7 +109,8 @@ internal static class UiaWorker
                 cache.Add(property);
         }
 
-        public bool Active() => handle != 0 && GetForegroundWindow() == handle && GetWindowThreadProcessId(handle, out var pid) != 0
+        nint CurrentRoot() => fieldPoint is Pixel point ? GetAncestor(WindowFromPoint(point), 2) : GetForegroundWindow();
+        public bool Active() => handle != 0 && CurrentRoot() == handle && GetWindowThreadProcessId(handle, out var pid) != 0
             && pid == owner &&
             IsWindowVisible(handle) && IsWindowEnabled(handle) && !IsIconic(handle);
 
@@ -118,7 +129,7 @@ internal static class UiaWorker
             type == ControlType.TabItem ? "tab" : type == ControlType.RadioButton ? "radio" : type == ControlType.MenuItem ? "menuitem" :
             !extended && !targeted ? null :
             type == ControlType.Edit ? "textbox" : type == ControlType.ComboBox ? "combobox" : type == ControlType.Slider ? "slider" :
-            type == ControlType.ListItem ? "listitem" :
+            type == ControlType.ListItem || type == ControlType.DataItem ? "listitem" :
             type == ControlType.TreeItem ? "treeitem" : type == ControlType.Menu ? "menu" : null;
 
         AutomationElement? Hit(int x, int y)
@@ -139,7 +150,8 @@ internal static class UiaWorker
         ControlInfo? Read(AutomationElement element)
         {
             var info = element.Cached;
-            var role = Role(info.ControlType);
+            var role = info.ControlType == ControlType.Document && (targeted || extended) &&
+                WindowPointer.RichEdit(element.Current.NativeWindowHandle) ? "textbox" : Role(info.ControlType);
             var box = info.BoundingRectangle;
             if (role == null || box.IsEmpty || box.Width < 1 || box.Height < 1) return null;
             int x = checked((int)Math.Floor(box.X + box.Width / 2)), y = checked((int)Math.Floor(box.Y + box.Height / 2));
@@ -170,6 +182,64 @@ internal static class UiaWorker
         // The agent's extended read has a longer budget (still well inside the helper's 1850 ms).
         bool Done() => remaining <= 0 || timer.ElapsedMilliseconds >= (extended ? 1300 : 600) || controls.Count >= 96;
         public void Walk() => Visit(root, 0);
+
+        static readonly int[] sampleOffsets = [5, 2, 8, 1, 9];
+
+        // Search only visible portions of other windows. The worker returns one matching row,
+        // never the rest of a background tree or the text of its document.
+        internal static string? Locate(int self, Map.Query query)
+        {
+            if (SetThreadDpiAwarenessContext(-4) == 0) return null;
+            var timer = Stopwatch.StartNew();
+            var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
+            var visible = new List<(int X, int Y)>();
+            var foreground = GetForegroundWindow();
+            Win32.EnumWindows((hwnd, _) =>
+            {
+                if (hwnd == foreground || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !IsWindowEnabled(hwnd) ||
+                    GetWindowThreadProcessId(hwnd, out var pid) == 0 || pid == self ||
+                    !Win32.GetWindowRect(hwnd, out var rect)) return true;
+                var bounds = Rectangle.Intersect(desktop, Rectangle.FromLTRB(rect.x, rect.y, rect.right, rect.bottom));
+                if (bounds.Width < 15 || bounds.Height < 15) return true;
+                foreach (int y in sampleOffsets)
+                    foreach (int x in sampleOffsets)
+                    {
+                        var probe = new Pixel { x = bounds.Left + bounds.Width * x / 10, y = bounds.Top + bounds.Height * y / 10 };
+                        if (GetAncestor(WindowFromPoint(probe), 2) != hwnd) continue;
+                        visible.Add((probe.x, probe.y));
+                        return visible.Count < 8;
+                    }
+                return true;
+            }, 0);
+            string? match = null;
+            foreach (var at in visible)
+            {
+                if (timer.ElapsedMilliseconds > 1350) break;
+                try
+                {
+                    var view = new ActiveWindow(self, extended: true, point: at);
+                    if (view.handle == foreground) continue;
+                    view.remaining = 320;
+                    view.Walk();
+                    if (!view.Active()) continue;
+                    var entries = view.controls.Where(c => !c.loose).Select(c =>
+                        new Map.Entry(c.id, c.name, c.role, new Map.Box(c.x, c.y, c.width, c.height)));
+                    var candidates = Map.Candidates(Map.Build(view.window, entries, desktop, true), query);
+                    if (candidates.Count == 0) continue;
+                    if (match != null || candidates.Count > 1)
+                    {
+                        // An explicit ambiguous response prevents a weaker OCR match from selecting a row.
+                        view.controls.Clear();
+                        return Json(view);
+                    }
+                    view.controls.RemoveAll(c => c.id != candidates[0].Target.Id);
+                    match = Json(view);
+                }
+                catch (Exception e) when (e is InvalidOperationException or ElementNotAvailableException or
+                    COMException or ArgumentException or UnauthorizedAccessException) { }
+            }
+            return match;
+        }
         void Visit(AutomationElement parent, int depth)
         {
             if (depth >= 32 || Done()) return;
@@ -221,6 +291,27 @@ internal static class UiaWorker
             return clean.Length > max ? clean[..max] + "…" : clean;
         }
 
+        // The initial identity is supplied by the verified label lookup. Never look up another
+        // row at the old location after a scroll. Return only offsets within the original window.
+        internal void Follow(string id, string name, StreamWriter output)
+        {
+            if (target == null || sensitive || controls.Count != 1 ||
+                controls[0].role is not ("listitem" or "treeitem")) return;
+            while (timer.ElapsedMilliseconds < 8000 && Win32.GetWindowRect(handle, out var rect))
+            {
+                var current = target.GetUpdatedCache(cache);
+                if (!Allowed(current) || Read(current) is not { } row || row.id != id || row.name != name ||
+                    !Win32.GetWindowRect(handle, out var after)) return;
+                if (after.x == rect.x && after.y == rect.y)
+                {
+                    var x = (int)Math.Floor(row.x + row.width / 2) - rect.x;
+                    var y = (int)Math.Floor(row.y + row.height / 2) - rect.y;
+                    output.WriteLine(FormattableString.Invariant($"{x},{y}"));
+                }
+                Thread.Sleep(110);
+            }
+        }
+
         public void Probe(int x, int y, bool field = false, bool toggle = false, bool read = false)
         {
             var hit = Hit(x, y);
@@ -243,6 +334,10 @@ internal static class UiaWorker
                         : field ? row.role is not ("textbox" or "combobox" or "slider")
                             || !(node.TryGetCurrentPattern(ValuePattern.Pattern, out _) || node.TryGetCurrentPattern(RangeValuePattern.Pattern, out _))
                         : row.role != "button" || !node.TryGetCurrentPattern(InvokePattern.Pattern, out _)) return;
+                    // Some providers (including Chrome) activate the window on SetValue.
+                    // Never offer a background write unless we can use direct Edit messages.
+                    if (field && fieldPoint is Pixel at && handle != GetForegroundWindow() &&
+                        !BackgroundEdit(node, at, row.role, out _)) return;
                     target = node;
                     controls.Add(row);
                     return;
@@ -309,18 +404,141 @@ internal static class UiaWorker
             return false;
         }
 
-        public bool Set(string text)
+        bool BackgroundEdit(AutomationElement node, Pixel at, string role, out nint edit)
         {
+            edit = node.Current.NativeWindowHandle;
+            if (role != "textbox" || edit == 0 || edit != WindowFromPoint(at) || GetAncestor(edit, 2) != handle ||
+                GetWindowThreadProcessId(edit, out int pid) == 0 || pid != owner ||
+                (Win32.GetWindowStyle(edit, -16) & 0x820) != 0) return false;
+            return WindowPointer.NativeEdit(edit) || WindowPointer.RichEdit(edit);
+        }
+
+        // RichEdit 4.1 uses a single CR per paragraph in both TextPattern and EM_SETSEL.
+        // Reject unsupported providers and embedded objects whose offsets can differ.
+        static string RichValue(AutomationElement node, out TextPattern pattern)
+        {
+            pattern = (TextPattern)node.GetCurrentPattern(TextPattern.Pattern);
+            var value = pattern.DocumentRange.GetText(65535);
+            if (value.Length > 65534 || value.IndexOfAny(['\n', '\0', '\uFFFC']) >= 0)
+                throw new InvalidOperationException();
+            return value;
+        }
+
+        static string Revision(string value) => Convert.ToHexString(SHA256.HashData(Encoding.Unicode.GetBytes(value)));
+        public string? WrittenRevision { get; private set; }
+
+        // Keep document content in the helper. Return offsets and an opaque change check.
+        public JsonObject Navigate(JsonObject request, string key)
+        {
+            if (target == null || fieldPoint is not Pixel at || !Active() ||
+                !BackgroundEdit(target, at, controls.Single().role, out var edit) || !WindowPointer.PrivateField(handle, edit) || (long)request["editHandle"]! != edit ||
+                !target.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern) || target.Current.IsPassword)
+                throw new InvalidOperationException();
+            var caret = new WindowPointer.Caret(edit, new Point(at.x, at.y), (int)request["offset"]!,
+                (int)request["editLength"]!, (int?)request["anchor"], (int?)request["column"]);
+            string value;
+            if (WindowPointer.RichEdit(edit))
+            {
+                value = RichValue(target, out var rich);
+                if (key == "point")
+                {
+                    var position = rich.RangeFromPoint(new System.Windows.Point(at.x, at.y));
+                    var prefix = rich.DocumentRange;
+                    prefix.MoveEndpointByRange(TextPatternRangeEndpoint.End, position, TextPatternRangeEndpoint.Start);
+                    var before = prefix.GetText(65535);
+                    if (!value.StartsWith(before, StringComparison.Ordinal)) throw new InvalidOperationException();
+                    var placed = new WindowPointer.Caret(edit, caret.Point, before.Length, value.Length);
+                    placed.Move(value, "home"); // also checks the grapheme boundary
+                    return new JsonObject { ["offset"] = before.Length, ["length"] = value.Length, ["revision"] = Revision(value) };
+                }
+                if ((string?)request["revision"] != Revision(value)) throw new InvalidOperationException();
+            }
+            else value = ((ValuePattern)pattern).Current.Value;
+            var moved = caret.Move(value, key);
+            return new JsonObject { ["offset"] = moved.Offset, ["anchor"] = moved.Anchor, ["column"] = moved.Column };
+        }
+
+        // EM_REPLACESEL preserves surrounding formatting and undo without clipboard access.
+        bool Append(nint edit, Pixel point, string text, JsonObject request)
+        {
+            bool Ready() => Active() && WindowPointer.PrivateField(handle, edit) && WindowFromPoint(point) == edit &&
+                GetAncestor(edit, 2) == handle && GetWindowThreadProcessId(edit, out int pid) != 0 && pid == owner &&
+                IsWindowEnabled(edit) && (Win32.GetWindowStyle(edit, -16) & 0x820) == 0;
+            bool Query(uint message, out nint result) =>
+                SendNumber(edit, message, 0, 0, 0x22, 200, out result) != 0;
+            bool Select(int from, int to) => Ready() &&
+                SendNumber(edit, 0xB1, from, to, 0x22, 200, out _) != 0;
+            if (text.Length > 5000 || !Ready() ||
+                (Win32.GetWindowStyle(edit, -16) & 4) == 0 && text.IndexOfAny(['\r', '\n']) >= 0 ||
+                !Query(0xE, out var length) || length < 0 || length > 65534 ||
+                !Query(0xB0, out var selection) || (uint)selection == uint.MaxValue) return false;
+            var nativeLength = length;
+            string? original = null;
+            if (WindowPointer.RichEdit(edit))
+            {
+                // RichEdit also interprets RTF during EM_REPLACESEL. Never pass a control
+                // header to a formatted editor through a plain-text action.
+                if (text.AsSpan().TrimStart().StartsWith(@"{\", StringComparison.Ordinal)) return false;
+                original = RichValue(target!, out _);
+                if (request["editHandle"] != null && (string?)request["revision"] != Revision(original)) return false;
+                if (original.ReplaceLineEndings("\r\n").Length != nativeLength) return false;
+                text = text.ReplaceLineEndings("\r");
+                length = original.Length;
+            }
+            int end = (int)length;
+            int start = (bool?)request["append"] == true ? end : 0;
+            if (request["editHandle"] != null)
+            {
+                if ((long)request["editHandle"]! != edit || (int)request["editLength"]! != length) return false;
+                start = (int)request["editOffset"]!;
+                end = (int)request["editEnd"]!;
+                if (start < 0 || end < start || end > length) return false;
+            }
+            if (text.Length == 0 && start == end) return false;
+            int expected = (int)length - (end - start) + text.Length;
+            if (expected > 65534 || !Query(0xD5, out var limit) || expected > limit ||
+                !Select(start, end)) return false;
+            try
+            {
+                if (!Query(0xE, out var now) || now != nativeLength || !Query(0xB0, out var caret) ||
+                    (uint)caret != ((uint)end << 16 | (uint)start) || !Ready()) return false;
+                if (original != null && (RichValue(target!, out _) != original || !Ready())) return false;
+                if (SendMessageTimeout(edit, 0xC2, 1, text, 0x22, 400, out _) == 0) return false;
+                if (original == null) return Query(0xE, out var after) && after == expected;
+                var updated = original.Remove(start, end - start).Insert(start, text);
+                if (RichValue(target!, out _) != updated) return false;
+                WrittenRevision = Revision(updated);
+                return true;
+            }
+            finally { Select((int)selection & 65535, (int)((uint)selection >> 16)); }
+        }
+
+        public bool Set(string text, JsonObject request)
+        {
+            bool append = (bool?)request["append"] == true;
             if (target == null || controls.Count != 1 || controls[0].role is not ("textbox" or "combobox" or "slider")) return false;
+            if (append && fieldPoint == null) return false;
             var current = target.GetUpdatedCache(cache);
             if (!Allowed(current) || !controls[0].Same(Read(current)) || !current.Current.IsEnabled || !Active()) return false;
             if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var pattern))
             {
                 var value = (ValuePattern)pattern;
                 if (value.Current.IsReadOnly) return false;
+                if (fieldPoint is Pixel at && (append || handle != GetForegroundWindow() ||
+                    BackgroundEdit(current, at, controls[0].role, out var sibling) && WindowPointer.PrivateField(handle, sibling)))
+                {
+                    // UIA ValuePattern can activate a background edit. A standard Edit supports a direct,
+                    // bounded WM_SETTEXT after the same UIA identity, read-only and password checks.
+                    if (text.Contains('\0') || !BackgroundEdit(current, at, controls[0].role, out var edit) ||
+                        !Active() || !WindowPointer.PrivateField(handle, edit)) return false;
+                    // Use the same guarded range replacement for a whole RichEdit field.
+                    if (append || WindowPointer.RichEdit(edit)) return Append(edit, at, text, request);
+                    return SendMessageTimeout(edit, 0xC, 0, text, 0x22, 400, out var written) != 0 && written != 0;
+                }
                 value.SetValue(text);
                 return true;
             }
+            if (append || fieldPoint != null && handle != GetForegroundWindow()) return false;
             // A slider: the number must be inside its range (the text is the value).
             if (!current.TryGetCurrentPattern(RangeValuePattern.Pattern, out var range)
                 || !double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
@@ -370,17 +588,48 @@ internal static class UiaWorker
             bool field = (bool?)request["field"] == true, set = (bool?)request["set"] == true,
                 toggle = (bool?)request["toggle"] == true, act = (string?)request["act"] == "toggle",
                 read = (bool?)request["read"] == true;
-            var view = new ActiveWindow(self, request["window"] == null && (bool?)request["extended"] == true,
-                targeted: request["window"] != null);
+            if (request["locate"] is JsonValue label)
+            {
+                if ((string)label! is not { Length: > 0 and <= 96 } name) return 1;
+                string? found = ActiveWindow.Locate(self, new Map.Query(name, (string?)request["button"]));
+                if (found == null) return 1;
+                output.WriteLine(found);
+                return 0;
+            }
+            if (request["follow"] is JsonValue follow)
+            {
+                nint hwnd = (nint)(long)request["root"]!;
+                if (!Win32.GetWindowRect(hwnd, out var origin)) return 1;
+                int x = origin.x + (int)request["x"]!, y = origin.y + (int)request["y"]!;
+                var anchor = new ActiveWindow(self, targeted: true, point: (x, y));
+                if (anchor.window != (string?)request["window"]) return 1;
+                anchor.Probe(x, y, read: true);
+                anchor.Follow((string)follow!, (string)request["name"]!, output);
+                return 0;
+            }
+            bool match = (bool?)request["visibleMatch"] == true;
+            if (match && (request["window"] == null || set || act || read || (bool?)request["press"] == true)) return 1;
+            bool visible = (bool?)request["visibleField"] == true;
+            if (visible && (!field || toggle || act || read || (bool?)request["press"] == true)) return 1;
+            var view = new ActiveWindow(self, !visible && request["window"] == null && (bool?)request["extended"] == true,
+                targeted: visible || request["window"] != null,
+                point: visible || match ? ((int)request["x"]!, (int)request["y"]!) : null);
             if (request["window"] is JsonValue window)
             {
                 if ((string?)window != view.window) return 1;
-                view.Probe((int)request["x"]!, (int)request["y"]!, field, toggle, read);
+                view.Probe((int)request["x"]!, (int)request["y"]!, field, toggle, match || read || (bool?)request["matchOnly"] == true);
             }
+            else if (visible) view.Probe((int)request["x"]!, (int)request["y"]!, field: true);
             else view.Walk();
-            view.ReadText();
+            if (!visible && !match) view.ReadText();
             if (read) view.ReadTarget();
             if (!view.Active()) return 1;
+            if (request["navigate"] is JsonValue navigation)
+            {
+                if (!visible || set || match) return 1;
+                output.WriteLine(view.Navigate(request, (string)navigation!).ToJsonString());
+                return 0;
+            }
             output.WriteLine(Json(view));
             if ((bool?)request["press"] == true)
             {
@@ -391,7 +640,12 @@ internal static class UiaWorker
                 if (Console.ReadLine() == "toggle") output.WriteLine(view.Toggle() ? "true" : "false");
             }
             else if (set && JsonNode.Parse(Console.ReadLine() ?? "")?["set"] is JsonValue value)
-                output.WriteLine(view.Set((string)value!) ? "true" : "false");
+            {
+                bool written = view.Set((string)value!, request);
+                if (written && request["revision"] != null && view.WrittenRevision != null)
+                    output.WriteLine(new JsonObject { ["revision"] = view.WrittenRevision }.ToJsonString());
+                else output.WriteLine(written ? "true" : "false");
+            }
             return 0;
         }
         catch (Exception) { return 1; }

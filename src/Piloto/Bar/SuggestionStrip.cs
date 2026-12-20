@@ -29,6 +29,7 @@ internal sealed class SuggestionStrip
 
     /// <summary>Suggestions are wanted (the bar has just opened and nothing has been typed or sent since).</summary>
     internal bool Wanted { get; set; } = true;
+    internal bool Available => Wanted && recent.Length > 0;
 
     /// <summary>The chips' colours.</summary>
     internal void Dress(BarStyle theme) { foreach (var chip in chips) chip.Theme = theme; }

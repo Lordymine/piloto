@@ -27,6 +27,7 @@ internal sealed class PasteHandler : StepHandler
     internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
         var text = step.text!;
+        context.Desktop.CheckKeyboard();
         var old = ClipboardHandler.Read();
         ClipboardHandler.Write(text);
         if (ClipboardHandler.Read() != text)
@@ -34,15 +35,19 @@ internal sealed class PasteHandler : StepHandler
             context.Append("Couldn’t put the text on the clipboard.");
             return true;
         }
-        context.Check();
-        context.Desktop.Press("primary+v");
-        await context.Delay(80);
-        var settled = await context.Settle(step);
-        // The clipboard is ours: give the previous text back, unless the person or the app took it meanwhile.
-        if (old != null)
+        bool settled;
+        try
         {
-            await context.Delay(RestoreDelay);
-            if (ClipboardHandler.Read() == text) ClipboardHandler.Write(old);
+            context.Check();
+            context.Desktop.Press("primary+v");
+            await context.Delay(80);
+            settled = await context.Settle(step);
+            if (old != null) await context.Delay(RestoreDelay);
+        }
+        finally
+        {
+            // A changed recipient can abort the shortcut after preparation.
+            if (old != null && ClipboardHandler.Read() == text) ClipboardHandler.Write(old);
         }
         if (!context.LocalOnly && await context.Guard.FocusedValue() is string value && !TypeHandler.Landed(value, text))
             context.Append("The text is not in the focused field. Check where the focus is before pasting again.");

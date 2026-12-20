@@ -25,6 +25,10 @@ internal sealed partial class ActionService
     internal static string? WatchCommand(string? text)
     {
         var trimmed = Piloto.Compat.Js.Trim(text ?? "");
+        // A live drawing has its own rendering loop. Do not turn it into repeated screen observations.
+        if (trimmed.Contains("em tempo real", StringComparison.OrdinalIgnoreCase) &&
+            (Piloto.Local.LocalCommands.InteractsLive(trimmed) || Piloto.Local.LocalCommands.DrawsLive(trimmed) ||
+             Piloto.Local.LocalCommands.WritesOnScreen(trimmed))) return null;
         foreach (var phrase in new[] { " em tempo real", " in real time", "em tempo real", "in real time" })
         {
             int at = trimmed.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);

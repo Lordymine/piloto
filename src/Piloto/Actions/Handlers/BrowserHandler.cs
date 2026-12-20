@@ -29,7 +29,7 @@ internal sealed class BrowserHandler : StepHandler
     /// The address (null reuses the open page), the optional script and whether to close the page at the end;
     /// throws with the message to show when unusable.
     /// </summary>
-    internal static (Uri? Url, string? Script, bool Close) Parse(string? text)
+    internal static (Uri? Url, string? Script, bool Close, Piloto.Desktop.HeadlessBrowser.Input? Input) Parse(string? text)
     {
         JsonObject? json = null;
         try { json = JsonNode.Parse(text ?? "") as JsonObject; } catch (System.Text.Json.JsonException) { }
@@ -39,14 +39,26 @@ internal sealed class BrowserHandler : StepHandler
         var close = json["close"] is JsonValue cv && cv.TryGetValue<bool>(out var c) && c;
         var url = raw == null ? null : FetchHandler.Parse(raw, "Browser");
         if (script is { Length: > MaxScript }) throw new InvalidDataException("The script is too long (at most " + MaxScript + " characters).");
-        return (url, string.IsNullOrWhiteSpace(script) ? null : script, close);
+        Piloto.Desktop.HeadlessBrowser.Input? input = null;
+        if (json.ContainsKey("click") || json.ContainsKey("insert"))
+        {
+            if (json["click"] is not JsonValue target || !target.TryGetValue<string>(out var selector) ||
+                string.IsNullOrWhiteSpace(selector) || selector.Length > 512 || json.ContainsKey("script"))
+                throw new InvalidDataException("Give one CSS selector in click, without script.");
+            string? insert = null;
+            if (json.ContainsKey("insert") && (json["insert"] is not JsonValue value ||
+                !value.TryGetValue<string>(out insert) || insert.Length is 0 or > 5000 || insert.Contains('\0')))
+                throw new InvalidDataException("insert needs 1 to 5000 characters.");
+            input = new(selector, insert);
+        }
+        return (url, string.IsNullOrWhiteSpace(script) ? null : script, close, input);
     }
 
     /// <inheritdoc/>
     internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
-        var (url, script, close) = Parse(step.text);
-        if (url == null && script == null && close)
+        var (url, script, close, input) = Parse(step.text);
+        if (url == null && script == null && input == null && close)
         {
             Piloto.Desktop.HeadlessBrowser.Close();
             context.Append("Closed the page.");
@@ -57,7 +69,7 @@ internal sealed class BrowserHandler : StepHandler
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(context.Token);
         limit.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
         string result;
-        try { result = await Piloto.Desktop.HeadlessBrowser.Run(browser, url?.AbsoluteUri, script, limit.Token); }
+        try { result = await Piloto.Desktop.HeadlessBrowser.Run(browser, url?.AbsoluteUri, script, limit.Token, input); }
         // The linked token also cancels on Stop: only its own deadline is a timeout.
         catch (OperationCanceledException) when (!context.Token.IsCancellationRequested)
         {

@@ -185,6 +185,7 @@ internal partial class BarWindow : Form, IPilotWindow
         FormClosed += (_, _) => Conversation.EndConversation();
         timer.Tick += (_, _) => Conversation.Tick();
         Connection.Load();
+        Shown += (_, _) => Actions.Driver.StartSession();
         AcceptButton = ask;
         timer.Tick += (_, _) => Actions.Tick();
         timer.Start();
@@ -193,7 +194,7 @@ internal partial class BarWindow : Form, IPilotWindow
         cancel.Click += (_, _) => Actions.StopAll("Cancelado.");
         screen.CheckedChanged += (_, _) => Actions.ResetPlan();
         // app.quit(): stop everything, then close once the running request has unwound.
-        FormClosing += (_, e) => { if (Actions.WorkPending) { Actions.StopAll(); e.Cancel = true; _ = CloseLater(); } };
+        FormClosing += (_, e) => { if (Actions.WorkPending) { Actions.Driver.EndRecovery(); Actions.StopAll(); e.Cancel = true; _ = CloseLater(); } };
     }
     async Task CloseLater() { await Task.Delay(50); if (!IsDisposed) Close(); }
     /// <summary>The services are disposed last, after every closing handler (the capsule's, the conversation's,
@@ -230,6 +231,7 @@ internal partial class BarWindow : Form, IPilotWindow
         if (IsDisposed) return;
         if (InvokeRequired) { BeginInvoke(() => DisplayChanged(sender, e)); return; }
         if (Actions.WorkPending) Actions.StopAll(Tr("Display changed. Ask again."));
+        Actions.Driver.Displays.Choose(null);
         Capsule.SwitchMode(Capsule.compact);
     }
     /// <summary>Serves a second launch through the pipe (background loop): "stop" stops and hides the bar, anything

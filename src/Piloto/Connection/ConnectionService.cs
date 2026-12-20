@@ -370,7 +370,7 @@ internal sealed partial class ConnectionService : PilotService
     }
 
     /// <summary>Sends a request to a live client: errors make the client fail, and it stops with its message.</summary>
-    internal async Task AskLive(string text)
+    internal async Task AskLive(string text, Piloto.Agent.PausedTask? resume = null)
     {
         var live = Connect();
         // A fact remembered since this client was created still reaches the next request.
@@ -382,11 +382,11 @@ internal sealed partial class ConnectionService : PilotService
         }
         int mine = Actions.Commands;
         // A typed request is a goal (agent mode); it ends with Finish, Stop or a newer request.
-        Agent.BeginGoal(text);
+        Agent.BeginGoal(text, resume);
         // An agent goal watches for a takeover from its start, also while the connection is being set up;
         // the client's own Arm() replaces this monitor later. Without agent mode, only the client arms it.
         if (Agent.Goal != null) Actions.ArmWatch(followSource: false, barCounts: false, Turn);
-        try { await live.Ask(text); }
+        try { await live.Ask(resume?.Prompt ?? text); }
         // A rejection of a request that a newer command already replaced stays quiet.
         catch (Exception e) { if (mine == Actions.Commands && live == client) live.Fail(e.Message); }
     }

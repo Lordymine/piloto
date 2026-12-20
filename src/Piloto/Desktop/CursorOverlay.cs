@@ -1,5 +1,7 @@
-// Our own pointer during agent actions: the system cursor is hidden and a layered, click-through
+// Our own pointer during agent actions: a layered, click-through
 // window draws a smooth-following cursor, so the screen (and its captures) shows one pointer.
+using System.Diagnostics;
+using System.Numerics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -7,7 +9,7 @@ namespace Piloto.Desktop;
 
 /// <summary>
 /// The agent's own cursor: a per-pixel-alpha layered window that follows the pointer with a short
-/// ease, while the system cursor is hidden. Shown around a batch of steps (a counter keeps nested
+/// ease, alongside the system cursor. Shown around a batch of steps (a counter keeps nested
 /// batches right) and restored when it ends.
 /// </summary>
 internal sealed class CursorOverlay : Form
@@ -18,23 +20,79 @@ internal sealed class CursorOverlay : Form
 
     readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     Bitmap image;
+    static readonly Lazy<byte[]?> cursorData = new(InstalledIcon);
+    static byte[]? InstalledIcon()
+    {
+        try
+        {
+            var packages = new Windows.Management.Deployment.PackageManager()
+                .FindPackagesForUser("", "OpenAI.Codex_2p2nqsd0c76g0");
+            foreach (var package in packages)
+            {
+                var path = Path.Combine(package.InstalledLocation.Path, "app", "resources", "skydive",
+                    "CUACursor.tiff");
+                if (File.Exists(path)) return File.ReadAllBytes(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or InvalidOperationException) { }
+        return null;
+    }
+
+    internal static float ScaleAt(Point point) =>
+        Win32.GetDpiForMonitor(Win32.MonitorFromPoint(point, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? dpi / 96f : 1f;
+
+    internal static bool HasCuaIcon => cursorData.Value != null;
+    internal static int Hotspot(float scale) => (int)Math.Round(5 * scale);
+
+    internal static Bitmap AgentImage(float scale)
+    {
+        if (cursorData.Value is not { } data) return Fallback(scale);
+        using var stream = new MemoryStream(data);
+        using var source = new Bitmap(stream);
+        if (scale > 1 && source.GetFrameCount(FrameDimension.Page) > 1)
+            source.SelectActiveFrame(FrameDimension.Page, 1);
+        int side = (int)Math.Round(28 * scale);
+        var bitmap = new Bitmap(side, side, PixelFormat.Format32bppArgb);
+        using var graphics = Graphics.FromImage(bitmap);
+        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        graphics.DrawImage(source, new Rectangle(0, 0, side, side), 0, 0, source.Width, source.Height, GraphicsUnit.Pixel);
+        return bitmap;
+    }
+
+    readonly CursorFlight flight = new();
+    static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+    bool reduced;
+    double pulseUntil;
+    Point pressed;
+    int padding;
+    internal void PressAt(Point point)
+    {
+        if (depth == 0) return;
+        flight.Snap(point);
+        pressed = point;
+        pulseUntil = reduced ? 0 : Now + .3;
+        Draw(true);
+    }
     Bitmap? label;
     string status = "", labelFor = "";
-    readonly Font font;
+    Font font;
+    float scale;
     IntPtr pixels;
     Size pixelsFor;
-    PointF shown, target;
     int depth;
-    bool shownOnce;
+    readonly System.Windows.Forms.Timer dismiss = new() { Interval = 350 };
     CursorOverlay()
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        image = Image(DeviceDpi / 96f);
-        font = new Font("Segoe UI", 9f * DeviceDpi / 96f);
+        scale = DeviceDpi / 96f;
+        image = AgentImage(scale);
+        font = new Font("Segoe UI", 9 * scale);
         Size = image.Size;
+        dismiss.Tick += (_, _) => { dismiss.Stop(); timer.Stop(); Hide(); };
         timer.Tick += (_, _) => Tick();
     }
 
@@ -62,31 +120,53 @@ internal sealed class CursorOverlay : Form
         }
     }
 
-    /// <summary>Shows the cursor at the point (the system cursor is hidden while it is shown).</summary>
+    /// <summary>Shows the cursor at the point.</summary>
     internal void ShowAt(Point point)
     {
-        target = shown = point;
+        dismiss.Stop();
         if (depth++ > 0) return;
-        if (!shownOnce) { Show(); shownOnce = true; }
-        _ = ShowCursor(false);
+        reduced = Bar.BarStyle.ReduceMotion;
+        pulseUntil = 0;
+        flight.Snap(point);
+        SetStatus("");
+        Draw(force: true);
+        if (!Visible) Show();
         timer.Start();
-        Draw();
     }
 
     /// <summary>The pointer moved: the cursor eases toward the point while shown.</summary>
-    internal void Follow(Point point) => target = point;
+    internal void Follow(Point point)
+    {
+        if (depth == 0) return;
+        flight.Aim(point, Now, scale, reduced);
+        if (!flight.Moving) Draw();
+    }
 
-    /// <summary>Ends one shown batch; the last one hides the cursor and restores the system one.</summary>
-    internal void HideOverlay()
+    // Drags and slow moves are already interpolated by the executor.
+    internal void Track(Point point)
+    {
+        if (depth == 0) return;
+        flight.Snap(point);
+        Draw();
+    }
+
+    internal async Task Arrive(CancellationToken token)
+    {
+        while (depth > 0 && flight.Moving && timer.Enabled)
+            await Task.Delay(12, token);
+    }
+
+    /// <summary>Ends one shown batch; the last one hides the cursor.</summary>
+    internal void HideOverlay(bool linger = false)
     {
         if (depth == 0 || --depth > 0) return;
+        if (linger) { dismiss.Start(); return; }
         timer.Stop();
         Hide();
-        _ = ShowCursor(true);
     }
 
     /// <summary>Where the cursor window is (the tests read it).</summary>
-    internal Point WindowPosition => Location;
+    internal Point WindowPosition => Location + new Size(padding + Hotspot(scale), padding + Hotspot(scale));
 
     /// <summary>The cursor window's size (the tests read it): it grows with the status label.</summary>
     internal Size WindowSize => Size;
@@ -96,7 +176,8 @@ internal sealed class CursorOverlay : Form
     {
         if (text == status) return;
         status = text;
-        Draw(force: true);
+        if (pixels != IntPtr.Zero) { DeleteObject(pixels); pixels = IntPtr.Zero; }
+        if (depth > 0) Draw(force: true);
     }
 
     // The cursor plus the status label (cached until the status changes).
@@ -113,7 +194,6 @@ internal sealed class CursorOverlay : Form
     // The arrow with a rounded dark pill holding the text, clipped to a readable width.
     Bitmap Labelled(string text)
     {
-        float scale = DeviceDpi / 96f;
         int pad = (int)Math.Ceiling(7 * scale), gap = (int)Math.Ceiling(4 * scale);
         int max = (int)Math.Ceiling(360 * scale);
         var measured = TextRenderer.MeasureText(text, font);
@@ -122,7 +202,7 @@ internal sealed class CursorOverlay : Form
         var bitmap = new Bitmap(image.Width + gap + width, height, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bitmap);
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-        g.DrawImage(image, 0, 0);
+        g.DrawImageUnscaled(image, 0, 0);
         var pill = new Rectangle(image.Width + gap, 0, width, height);
         using (var path = Round(pill, (int)Math.Ceiling(5 * scale)))
         using (var brush = new SolidBrush(Color.FromArgb(215, 22, 22, 22)))
@@ -150,25 +230,79 @@ internal sealed class CursorOverlay : Form
         return path;
     }
 
-    // One frame: ease toward the target, then move the layered window (only when it changed).
     void Tick()
     {
-        var dx = target.X - shown.X;
-        var dy = target.Y - shown.Y;
-        if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1) { shown = target; return; }
-        shown = new PointF(shown.X + dx * .45f, shown.Y + dy * .45f);
-        Draw();
+        if (!flight.Moving && pulseUntil == 0) return;
+        flight.Sample(Now);
+        Draw(true);
+    }
+
+    // A bounded trail follows the direction of travel. The ring stays at the
+    // desktop point that received the click, even as the arrow starts moving.
+    Bitmap? Effects(Point at)
+    {
+        double now = Now;
+        var delta = new Vector2(pressed.X - at.X, pressed.Y - at.Y);
+        if (now >= pulseUntil || delta.Length() > 20 * scale) pulseUntil = 0;
+        if (!flight.Moving && pulseUntil == 0) return null;
+        return RenderEffects(Compose(), scale, flight.Velocity, delta,
+            pulseUntil == 0 ? null : Math.Clamp(1 - (float)((pulseUntil - now) / .3), 0, 1));
+    }
+
+    internal static Bitmap RenderEffects(Bitmap art, float scale, Vector2 velocity, Vector2 delta, float? pulse)
+    {
+        int pad = (int)Math.Ceiling(40 * scale);
+        int tip = pad + Hotspot(scale);
+        var frame = new Bitmap(art.Width + pad * 2, art.Height + pad * 2, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(frame);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (velocity.Length() > 100 * scale)
+        {
+            var tail = Vector2.Normalize(velocity) * Math.Min(34 * scale, velocity.Length() * .006f);
+            for (int i = 10; i > 0; i--)
+            {
+                float t = i / 10f;
+                float r = (1 - .75f * t) * 4 * scale;
+                using var ink = new SolidBrush(Color.FromArgb((int)(65 * (1 - t)), 20, 22, 26));
+                g.FillEllipse(ink, tip - tail.X * t - r, tip - tail.Y * t - r, 2 * r, 2 * r);
+            }
+        }
+        if (pulse is float progress)
+        {
+            float radius = scale * (4 + 13 * progress);
+            using var pen = new Pen(Color.FromArgb((int)(240 * (1 - progress)), 75, 194, 255), 1.8f * scale);
+            g.DrawEllipse(pen, tip + delta.X - radius, tip + delta.Y - radius, radius * 2, radius * 2);
+        }
+        g.DrawImageUnscaled(art, pad, pad);
+        return frame;
     }
 
     // The cursor bitmap at the window's position (UpdateLayeredWindow, per-pixel alpha).
     void Draw(bool force = false)
     {
-        var at = new Point((int)Math.Round(shown.X), (int)Math.Round(shown.Y));
-        if (!force && Location == at && Visible) return;
-        var picture = Compose();
-        if (Size != picture.Size) Size = picture.Size;
+        var at = new Point((int)Math.Round(flight.Position.X), (int)Math.Round(flight.Position.Y));
+        float dpiScale = ScaleAt(at);
+        if (scale != dpiScale)
+        {
+            image.Dispose();
+            label?.Dispose();
+            label = null;
+            font.Dispose();
+            scale = dpiScale;
+            image = AgentImage(scale);
+            font = new Font("Segoe UI", 9 * scale);
+            if (pixels != IntPtr.Zero) { DeleteObject(pixels); pixels = IntPtr.Zero; }
+            force = true;
+        }
+        if (!force && WindowPosition == at && Visible && pulseUntil == 0 && padding == 0) return;
+        using var effects = Effects(at);
+        var picture = effects ?? Compose();
+        padding = effects == null ? 0 : (effects.Width - Compose().Width) / 2;
+        int inset = Hotspot(scale) + padding;
+        at.Offset(-inset, -inset);
+        if (effects != null && pixels != IntPtr.Zero) { DeleteObject(pixels); pixels = IntPtr.Zero; }
         if (pixelsFor != picture.Size) { if (pixels != IntPtr.Zero) DeleteObject(pixels); pixels = IntPtr.Zero; pixelsFor = picture.Size; }
-        Location = at;
+        // UpdateLayeredWindow commits size, pixels and location together.
         var screen = GetDC(IntPtr.Zero);
         var memory = CreateCompatibleDC(screen);
         pixels = pixels == IntPtr.Zero ? picture.GetHbitmap(Color.FromArgb(0)) : pixels;
@@ -179,7 +313,8 @@ internal sealed class CursorOverlay : Form
             var size = new NativeSize { Width = picture.Width, Height = picture.Height };
             var source = default(NativePoint);
             var blend = new BlendFunction { SourceConstantAlpha = 255, AlphaFormat = 1 /* AC_SRC_ALPHA */ };
-            UpdateLayeredWindow(Handle, screen, ref destination, ref size, memory, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
+            if (UpdateLayeredWindow(Handle, screen, ref destination, ref size, memory, ref source, 0, ref blend, 2 /* ULW_ALPHA */))
+                UpdateBounds(); // ULW moves the native window without refreshing WinForms' cached bounds.
         }
         finally
         {
@@ -189,14 +324,16 @@ internal sealed class CursorOverlay : Form
         }
     }
 
-    /// <summary>The cursor image (an arrow with a dark outline) at the given scale; the tests check it.</summary>
-    internal static Bitmap Image(float scale)
+    /// <summary>Black pointer with a white outline at the requested scale.</summary>
+    internal static Bitmap Image(float scale) => AgentImage(scale);
+
+    static Bitmap Fallback(float scale)
     {
         int size = Math.Max(16, (int)Math.Ceiling(28 * scale));
         var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bitmap);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        PointF[] shape = [new(0, 0), new(0, 20), new(5, 15), new(8, 22), new(11, 21), new(8, 14), new(14, 14)];
+        PointF[] shape = [new(5, 5), new(11, 23), new(15, 15), new(23, 11)];
         var path = new GraphicsPath();
         path.AddPolygon(shape.Select(p => new PointF(p.X * scale, p.Y * scale)).ToArray());
         using (var shadow = (GraphicsPath)path.Clone())
@@ -207,8 +344,8 @@ internal sealed class CursorOverlay : Form
             using var brush = new SolidBrush(Color.FromArgb(80, 0, 0, 0));
             g.FillPath(brush, shadow);
         }
-        using (var fill = new SolidBrush(Color.White)) g.FillPath(fill, path);
-        using (var pen = new Pen(Color.FromArgb(230, 20, 20, 20), Math.Max(1, 1.6f * scale)) { LineJoin = LineJoin.Round })
+        using (var fill = new SolidBrush(Color.Black)) g.FillPath(fill, path);
+        using (var pen = new Pen(Color.White, Math.Max(1, 1.6f * scale)) { LineJoin = LineJoin.Round })
             g.DrawPath(pen, path);
         path.Dispose();
         return bitmap;
@@ -224,7 +361,7 @@ internal sealed class CursorOverlay : Form
             label?.Dispose();
             font.Dispose();
             if (pixels != IntPtr.Zero) DeleteObject(pixels);
-            if (depth > 0) { depth = 0; _ = ShowCursor(true); }
+            dismiss.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -232,7 +369,7 @@ internal sealed class CursorOverlay : Form
     [StructLayout(LayoutKind.Sequential)] struct NativePoint { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct NativeSize { public int Width, Height; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BlendFunction { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
-    [DllImport("user32.dll")] static extern int ShowCursor(bool show);
+
     [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);

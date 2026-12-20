@@ -1,0 +1,134 @@
+[
+  {
+    "marks": [
+      {
+        "action": "text",
+        "x": 558,
+        "y": 65,
+        "text": "Física  •  Arraste e solte as bolas",
+        "size": 24,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "box",
+        "x": 555,
+        "y": 130,
+        "w": 405,
+        "h": 685,
+        "color": "#8899B5",
+        "width": 2
+      },
+      {
+        "action": "text",
+        "x": 560,
+        "y": 852,
+        "text": "● Gravidade",
+        "color": "#58ACFF",
+        "size": 18
+      },
+      {
+        "action": "text",
+        "x": 665,
+        "y": 852,
+        "text": "● Mola",
+        "color": "#FFA347",
+        "size": 18
+      },
+      {
+        "action": "fill",
+        "x": 821,
+        "y": 840,
+        "w": 139,
+        "h": 68,
+        "radius": 14,
+        "color": "#146953"
+      },
+      {
+        "action": "text",
+        "x": 858,
+        "y": 857,
+        "text": "Concluir",
+        "size": 21,
+        "color": "#FFFFFF"
+      }
+    ],
+    "motion": {
+      "x": 555,
+      "y": 130,
+      "w": 405,
+      "h": 685,
+      "bodies": [
+        {
+          "id": "Azul",
+          "x": 642,
+          "y": 213,
+          "size": 76,
+          "gravity": 970,
+          "bounce": 0.91,
+          "damping": 0,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 24,
+              "y": 24,
+              "w": 952,
+              "h": 952,
+              "fill": "#187AF0",
+              "color": "#FFFFFF",
+              "width": 2
+            },
+            {
+              "action": "ellipse",
+              "x": 212,
+              "y": 166,
+              "w": 165,
+              "h": 122,
+              "fill": "#FFFFFF",
+              "color": "#FFFFFF"
+            }
+          ]
+        },
+        {
+          "id": "Laranja",
+          "x": 837,
+          "y": 453,
+          "size": 76,
+          "spring": 16,
+          "vy": 830,
+          "damping": 0.09,
+          "bounce": 0.8,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 24,
+              "y": 24,
+              "w": 952,
+              "h": 952,
+              "fill": "#FF801B",
+              "color": "#FFFFFF",
+              "width": 2
+            },
+            {
+              "action": "ellipse",
+              "x": 212,
+              "y": 166,
+              "w": 165,
+              "h": 122,
+              "fill": "#FFFFFF",
+              "color": "#FFFFFF"
+            }
+          ]
+        }
+      ]
+    },
+    "targets": [
+      {
+        "id": "Concluir",
+        "x": 821,
+        "y": 840,
+        "w": 139,
+        "h": 68
+      }
+    ]
+  }
+]

@@ -52,6 +52,7 @@ internal class ClickHandler : StepHandler
         step = before.Resolved ?? step;
         // The after-review recheck compares the target before the pointer reaches it. With the pointer over it, a
         // hover highlight (Chrome's profile cards, buttons, menus) changes the patch and the click never happened.
+        using var pin = desktop.PinPointer(step.x != null ? context.Physical(step.x.Value, step.y!.Value) : context.Last);
         bool rechecked = false;
         if (!context.LocalOnly && step.x != null)
         {
@@ -76,6 +77,12 @@ internal class ClickHandler : StepHandler
             context.Check();
         }
         desktop.Click(context.Last, Button, Count);
+        if (desktop.VirtualCaret is { } caret)
+        {
+            if (caret.Rich) desktop.UpdateCaret(await context.Guard.Navigate(caret, "point"));
+            context.Append("Private caret positioned in an unfocused field. Type or paste inserts here. Use arrows, home/end, shift+arrows, shift+home/end, primary+home/end, primary+a, backspace or delete for private editing.");
+            return true;
+        }
         return await context.Settle(step);
     }
 }

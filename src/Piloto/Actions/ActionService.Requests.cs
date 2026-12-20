@@ -10,6 +10,7 @@ internal sealed partial class ActionService
 {
     // The frames a live client saw, by data URL, so the guard observes the same image.
     readonly Dictionary<string, CapturedFrame> modelFrames = [];
+    readonly Dictionary<string, string> drawingFrames = [];
     Task settled = Task.CompletedTask;
 
     System.Windows.Forms.Timer? liveWatch;
@@ -21,7 +22,7 @@ internal sealed partial class ActionService
     internal Action<string>? TakeoverProbe { get; set; }
 
     /// <summary>Forgets the frames seen by the live client (called when the connection closes).</summary>
-    internal void ClearModelFrames() => modelFrames.Clear();
+    internal void ClearModelFrames() { modelFrames.Clear(); drawingFrames.Clear(); }
     /// <summary>Turns off the takeover monitor.</summary>
     internal void DisarmWatch() { liveWatch?.Dispose(); liveWatch = null; }
     /// <summary>
@@ -59,7 +60,8 @@ internal sealed partial class ActionService
         if (await ModelFrame(background, park: false) is not CapturedFrame frame || token != epoch) return "";
         // The model may see one region of the desktop (zoom); the guard always keeps the whole frame.
         var url = Zoom is RectangleF region ? frame.Crop(ImageRegion(region, Piloto.Desktop.Monitors.All, frame.Image.Size)).Url : frame.Url;
-        if (modelFrames.Count > 8) modelFrames.Clear();
+        if (modelFrames.Count > 8) ClearModelFrames();
+        drawingFrames[url] = Driver.InkHints(Zoom == null);
         modelFrames[url] = frame;
         return url;
     }
@@ -71,7 +73,7 @@ internal sealed partial class ActionService
         {
             if (!Live()) return "";
             var text = await WithActiveWindow(Guard.Observe(url != null && modelFrames.TryGetValue(url, out var seen) ? seen : null, share
-                && (Connection.ShareHints || agentHints), agentHints), url != null);
+                && (Connection.ShareHints || agentHints), agentHints), url != null, share && (Connection.ShareHints || agentHints) ? url : null);
             // With a zoom, the model must know which part of the 0–1000 desktop it is looking at.
             if (zoom is RectangleF region) text += string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "\nThe image is the region {0},{1} {2}x{3} of the desktop (coordinates stay 0-1000 of the whole desktop).",
@@ -102,13 +104,21 @@ internal sealed partial class ActionService
         cb.Observe = url => !Live() ? Task.FromResult("")
             : WithActiveWindow(modelFrames.TryGetValue(url, out var frame)
             ? Guard.Observe(frame, Connection.ShareHints || agentHints, agentHints)
-            : Guard.Observe(null, Connection.ShareHints || agentHints, agentHints), true);
+            : Guard.Observe(null, Connection.ShareHints || agentHints, agentHints), true, Connection.ShareHints || agentHints ? url : null);
         cb.Point = text => Live() ? Guard.Point(text, Context.Language, strict: true) : Task.FromResult(false);
     }
     // The action, reply, error, status and monitor callbacks of a client.
     void BindActions(ChatCallbacks cb, Func<bool> Live, Func<ILiveClient> clientOf, string mode, bool agent)
     {
         // A closed or replaced client never acts (its late callbacks find live === null).
+        if (mode == "chatgpt")
+        {
+            cb.StartWriting = () => Driver.StartWriting(() => Live() && approval == null);
+            cb.InteractionResult = text => Live() && approval == null
+                ? Driver.ShowResult(text, Connection.Turn) : Task.FromCanceled<bool>(new CancellationToken(true));
+            cb.StartInteraction = () => Driver.StartInteraction(() => Live() && approval == null);
+            cb.StartDrawing = () => Driver.StartDrawing(() => Live() && approval == null);
+        }
         cb.Act = (steps, localOnly) => !Live() ? Task.FromException<string>(new OperationCanceledException())
             : LogBatch(steps, localOnly) ? Task.FromException<string>(new OperationCanceledException())
             : agent && Agent.AgentStep(localOnly) is Exception limit ? Task.FromException<string>(limit)
@@ -149,10 +159,14 @@ internal sealed partial class ActionService
     // Setup: keep the request in the bar and open the connection settings.
     // alt+f4 acts on the active window, which a screenshot cannot show, so each observed image names it (process
     // and cleaned title, untrusted like any screen text). Without it the model clicks first to be sure.
-    async Task<string> WithActiveWindow(Task<string> observed, bool frame)
+    async Task<string> WithActiveWindow(Task<string> observed, bool frame, string? drawingUrl)
     {
+        string? drawings = drawingUrl != null ? drawingFrames.GetValueOrDefault(drawingUrl) : null;
         var hint = await observed;
+        if (!string.IsNullOrEmpty(drawings)) hint = hint.Length == 0 ? drawings : hint + "\n" + drawings;
         if (!frame) return hint;
+        var displays = Driver.DisplayHint();
+        if (displays.Length != 0) hint = hint.Length == 0 ? displays : hint + "\n" + displays;
         var window = GetForegroundWindow();
         var target = Destination.IsBar(window) ? frozen : new Destination(window, ProcessOf(window));
         if (!target.Valid) return hint;
@@ -244,9 +258,10 @@ internal sealed partial class ActionService
             if (ct.IsCancellationRequested || followSource && owner != source) { monitor.Stop(); return; }
             if (plan != null) return;
             released |= GetAsyncKeyState(13) >= 0;
-            bool moved = watch(PointerPosition.LogicalCursor(), Environment.TickCount64),
-                typing = InputGuard.Typing(k => k == 13 && !released ? (short)0 : GetAsyncKeyState(k)), front = barCounts
-                && GetForegroundWindow() == Context.Window.Handle;
+            bool shared = PointerMode != "independent";
+            bool moved = shared && watch(PointerPosition.LogicalCursor(), Environment.TickCount64);
+            bool typing = shared && InputGuard.Typing(k => k == 13 && !released ? (short)0 : GetAsyncKeyState(k));
+            bool front = barCounts && GetForegroundWindow() == Context.Window.Handle;
             if (moved || typing || front)
             {
                 monitor.Stop();

@@ -93,6 +93,10 @@ public sealed class WatchLoopTests
         Assert.Equal("olhe a tela", ActionService.WatchCommand("assistir: olhe a tela"));
         Assert.Equal("play tic-tac-toe", ActionService.WatchCommand("play tic-tac-toe in real time"));
         Assert.Null(ActionService.WatchCommand("abra a calculadora"));
+        Assert.Null(ActionService.WatchCommand("Crie uma animação em tempo real na tela"));
+        Assert.Null(ActionService.WatchCommand("Vamos jogar em tempo real"));
+        Assert.Null(ActionService.WatchCommand("Desenhe um farol em tempo real"));
+        Assert.Equal("Observe os alertas", ActionService.WatchCommand("Observe os alertas em tempo real"));
         var instruction = ActionService.WatchInstruction("jogar", 2, 40);
         Assert.Contains("turn 2 of 40", instruction, StringComparison.Ordinal);
         Assert.Contains("jogar", instruction, StringComparison.Ordinal);

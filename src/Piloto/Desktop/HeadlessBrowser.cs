@@ -12,6 +12,8 @@ namespace Piloto.Desktop;
 /// </summary>
 internal static class HeadlessBrowser
 {
+    internal sealed record Input(string Selector, string? Insert);
+
     /// <summary>A script error in the page: the browser and the page are still usable, so it does not close them.</summary>
     internal sealed class ScriptException(string message) : Exception(message);
 
@@ -35,7 +37,7 @@ internal static class HeadlessBrowser
     /// reuses the open page. A script error keeps it (the page is still usable); any other failure closes it, since the
     /// page state is then unknown.
     /// </summary>
-    internal static async Task<string> Run(string exe, string? url, string? script, CancellationToken ct)
+    internal static async Task<string> Run(string exe, string? url, string? script, CancellationToken ct, Input? input = null)
     {
         await Gate.WaitAsync(ct);
         try
@@ -45,6 +47,7 @@ internal static class HeadlessBrowser
             live ??= await Start(exe, ct);
             Volatile.Write(ref lastUse, Environment.TickCount64);
             if (url != null) await live.Cdp.Navigate(url, ct);
+            if (input != null) await live.Cdp.Interact(input, ct);
             var result = await live.Cdp.Read(script, ct);
             Volatile.Write(ref lastUse, Environment.TickCount64);
             return result;
@@ -177,6 +180,52 @@ internal static class HeadlessBrowser
             await WaitEvent("Page.loadEventFired", ct);
             // A short grace for content the page fetches right after the load.
             await Task.Delay(300, ct);
+        }
+
+        internal async Task Interact(Input input, CancellationToken ct)
+        {
+            // Only the isolated page receives these events. Recheck hit testing after hover and focus after click.
+            async Task<(double X, double Y)> Locate(string phase)
+            {
+                string result = await Read($$"""
+                    (() => {
+                      const nodes = document.querySelectorAll({{System.Text.Json.JsonSerializer.Serialize(input.Selector)}});
+                      if (nodes.length !== 1) return null;
+                      const el = nodes[0], phase = '{{phase}}';
+                      if (!el.matches('input, textarea') && {{(input.Insert != null ? "true" : "false")}}) return null;
+                      if (el.matches(':disabled, input[type=password], input[type=file]')) return null;
+                      if ({{(input.Insert != null ? "true" : "false")}} &&
+                          (el.readOnly || !['text','textarea','email','url','tel','search'].includes(el.type))) return null;
+                      if (phase === 'focus' && document.activeElement !== el) return null;
+                      if (phase === 'start') el.scrollIntoView({block:'center', inline:'center', behavior:'instant'});
+                      const r = el.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+                      return el.contains(document.elementFromPoint(x,y)) ? [x,y] : null;
+                    })()
+                    """, ct);
+                if (result.Length == 0 || JsonNode.Parse(result) is not JsonArray { Count: 2 } xy)
+                    throw new ScriptException("No unique, visible, compatible browser target.");
+                return ((double)xy[0]!, (double)xy[1]!);
+            }
+
+            var point = await Locate("start");
+            async Task Mouse(string type, int buttons)
+            {
+                bool move = type == "mouseMoved";
+                var reply = await Call("Input.dispatchMouseEvent", new JsonObject {
+                    ["type"] = type, ["x"] = point.X, ["y"] = point.Y, ["buttons"] = buttons,
+                    ["button"] = move ? "none" : "left", ["clickCount"] = move ? 0 : 1 }, ct);
+                if (Error(reply) is string error) throw new InvalidDataException(error);
+            }
+            await Mouse("mouseMoved", 0);
+            if (point != await Locate("hover")) throw new ScriptException("Browser target moved.");
+            await Mouse("mousePressed", 1);
+            await Mouse("mouseReleased", 0);
+            if (input.Insert is { } text)
+            {
+                await Locate("focus");
+                var reply = await Call("Input.insertText", new JsonObject { ["text"] = text }, ct);
+                if (Error(reply) is string error) throw new InvalidDataException(error);
+            }
         }
 
         /// <summary>Runs the script (or reads the page text) and returns its value as text.</summary>

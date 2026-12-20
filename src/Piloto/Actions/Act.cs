@@ -22,6 +22,12 @@ internal interface IDesktop
     Point Cursor();
     /// <summary>Moves the pointer to the physical point (no button pressed).</summary>
     void Move(Point physical);
+    /// <summary>Finish visual travel before sending the gesture at its destination.</summary>
+    Task Arrive(CancellationToken token) => Task.CompletedTask;
+    /// <summary>Bind a private pointer gesture to the original window and client point during approach.</summary>
+    IDisposable? PinPointer(Point point) => null;
+    /// <summary>Deliver an explicit virtual hover without clicking.</summary>
+    void Hover() { }
     /// <summary>Clicks at the physical point with the button (<c>left</c>/<c>right</c>) the requested number of times.</summary>
     void Click(Point physical, string button, int count);
     /// <summary>Scrolls the mouse wheel by <c>dy</c> (the value of the <c>scroll</c> step).</summary>
@@ -31,6 +37,20 @@ internal interface IDesktop
     /// action itself.
     /// </summary>
     void Press(string chord);
+    /// <summary>Verify global keyboard routing before preparing clipboard input.</summary>
+    void CheckKeyboard() { }
+    /// <summary>Pin the recipient across review and every chunk of a global keyboard step.</summary>
+    IDisposable? BeginKeyboard() => null;
+    /// <summary>Keep subsequent global input tied to a reviewed field.</summary>
+    void BindKeyboard(Point point) { }
+    /// <summary>Private insertion point in a background Edit control.</summary>
+    WindowPointer.Caret? VirtualCaret => null;
+    /// <summary>Revalidate the clicked field if the user changed focus between steps.</summary>
+    WindowPointer.Caret? ResolveEdit() => VirtualCaret;
+    /// <summary>Remember the native selection once the click or keystrokes have settled.</summary>
+    void RememberSelection() { }
+    /// <summary>Changes only the agent's selection.</summary>
+    void UpdateCaret(WindowPointer.Caret caret) { }
     /// <summary>Types the text (a chunk of the <c>type</c> step).</summary>
     void Type(string text);
     /// <summary>The person is holding a key down (typing): counts as a takeover.</summary>
@@ -52,6 +72,21 @@ internal interface IDesktop
     void Align(Point target, Point observed);
     /// <summary>Draws the step's annotation (<c>label</c>, <c>box</c>, <c>line</c>) on the overlay.</summary>
     void Mark(Step step);
+    Task Annotate(Step step, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Mark(step);
+        return Task.CompletedTask;
+    }
+    Task Draw(Step step, InkMark[] marks, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Mark(step);
+        return Task.CompletedTask;
+    }
+    /// <summary>Wait for one explicit selection without delivering a click to the underlying app.</summary>
+    Task<string> Interact(Interaction[] states, CancellationToken token) => throw new NotSupportedException();
+    Task<int> Choose(ChoicePrompt prompt, CancellationToken token) => throw new NotSupportedException();
     /// <summary>Shows the text in the bar's status line.</summary>
     void Status(string text);
     /// <summary>Captures the step's region (x, y, w, h) as PNG (<c>copy_region</c>).</summary>

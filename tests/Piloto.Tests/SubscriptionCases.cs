@@ -603,6 +603,22 @@ internal static partial class Scenarios
         await bot.Receive(ToolCall(2));
         Check(server.Messages.Count(m => (string?)m["method"] == "turn/steer") == count, "unchanged frame is not steered");
         bot.Close();
+
+        var game = SubClient(null, cb =>
+        {
+            cb.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AA==");
+            cb.Act = (_, _) => Task.FromResult("Selected option: Lua");
+        });
+        await game.Client.Ask("escolha");
+        game.Callbacks.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AQ==");
+        const string scene = """interact:[{"marks":[{"action":"text","x":100,"y":100,"text":"Lua"}],"targets":[{"id":"Lua","x":100,"y":100,"w":150,"h":100}]}]""";
+        await game.Client.Receive(ToolCall(1, new JsonArray(new JsonObject { ["action"] = "board", ["text"] = scene })));
+        var gesture = Last(game.Server)!["result"]!["contentItems"]!.AsArray();
+        Check(gesture.Count == 2 && (string?)gesture[0]!["text"] == "Selected option: Lua" &&
+            (string?)gesture[1]!["imageUrl"] == "data:image/jpeg;base64,AQ==" &&
+            game.Server.Messages.All(m => (string?)m["method"] != "turn/steer"), "click and image travel together");
+        game.Client.Close();
+
         var failing = SubClient(new SteerFails(), cb => cb.Frame = () => Task.FromResult<string?>("data:image/jpeg;base64,AA=="));
         await failing.Client.Ask("look");
         var frames2 = new Queue<string>(["data:image/jpeg;base64,AQ=="]);

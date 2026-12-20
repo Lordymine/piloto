@@ -13,7 +13,7 @@ public sealed class ActionHandlerTests
     // The tool's actions: the 17 original ones plus the added tools.
     static readonly string[] Expected =
         ["open", "move", "click", "double_click", "right_click", "set_value", "toggle", "read_control", "zoom", "scroll", "press", "type", "paste", "label", "box", "line", "copy_region", "record",
-            "wait", "drag", "window", "volume", "fetch", "read_file", "write_file", "remember", "forget", "web_search", "clipboard", "focus_window", "open_url", "edit_file", "find_files", "search_text", "render", "browser", "open_path", "download", "mcp", "delegate"];
+            "wait", "drag", "window", "volume", "fetch", "read_file", "write_file", "remember", "forget", "web_search", "clipboard", "focus_window", "open_url", "edit_file", "find_files", "search_text", "render", "browser", "open_path", "download", "mcp", "delegate", "board", "append_text"];
 
     // Names StepRules must refuse: other producers' steps (answer, explicar), legacy plans, near misses.
     static readonly string[] Unknown = ["answer", "explicar", "clicar", "Click", "CLICK", "click ", "drag_drop", "doubleclick", "",
@@ -27,6 +27,7 @@ public sealed class ActionHandlerTests
         ["click"] = """{"action":"click","x":10,"y":10}""",
         ["double_click"] = """{"action":"double_click","x":10,"y":10}""",
         ["right_click"] = """{"action":"right_click","x":10,"y":10}""",
+        ["append_text"] = """{"action":"append_text","x":10,"y":10,"text":" ok"}""",
         ["set_value"] = """{"action":"set_value","x":10,"y":10,"text":"olá"}""",
         ["toggle"] = """{"action":"toggle","x":10,"y":10}""",
         ["read_control"] = """{"action":"read_control","x":10,"y":10}""",
@@ -61,6 +62,7 @@ public sealed class ActionHandlerTests
         ["open_path"] = """{"action":"open_path","text":"C:\\Windows\\win.ini"}""",
         ["download"] = """{"action":"download","text":"{\"url\":\"https://example.com/a\",\"path\":\"C:\\\\temp\\\\a.bin\"}"}""",
         ["mcp"] = """{"action":"mcp","text":"{\"list\":true}"}""",
+        ["board"] = """{"action":"board","text":"tic_tac_toe"}""",
         ["delegate"] = """{"action":"delegate","text":"resuma https://example.com"}""",
     };
 
@@ -70,6 +72,22 @@ public sealed class ActionHandlerTests
         try { StepRules.Validate(batch, _ => false); return true; }
         catch (InvalidDataException e) when (e.Message != "Unsupported action") { return true; }
         catch (InvalidDataException) { return false; }
+    }
+
+    /// <summary>Background append needs an explicit point and never accepts a hidden terminator.</summary>
+    [Fact]
+    public void AppendRequiresVisiblePoint()
+    {
+        foreach (var sample in new[]
+        {
+            new JsonObject { ["action"] = "append_text", ["element"] = 1, ["text"] = "ok" },
+            new JsonObject { ["action"] = "append_text", ["x"] = 50, ["text"] = "ok" },
+            new JsonObject { ["action"] = "append_text", ["x"] = 50, ["y"] = 50, ["text"] = "a\0b" }
+        })
+            Assert.Throws<InvalidDataException>(() => StepRules.Validate(new JsonArray(sample)));
+        var step = StepRules.Validate(JsonNode.Parse("""[{"action":"append_text","x":20,"y":90,"text":" + café"}]""")).Single();
+        Assert.Equal(" + café", step.text);
+        Assert.Equal("acrescentar", StepRules.ToPlan(step).action);
     }
 
     /// <summary>The handler registry and StepRules accept exactly the same actions, with one handler per action.</summary>
@@ -113,10 +131,10 @@ public sealed class ActionHandlerTests
     {
         // The StepGuard rules before the handlers, action by action (NeedsReview, Mutates) and the executor's lists (the
         // takeover check first; the click family's screen target).
-        string[] reviewed = ["click", "double_click", "right_click", "set_value", "toggle", "drag", "record", "copy_region", "type", "paste", "write_file", "edit_file",
+        string[] reviewed = ["click", "double_click", "right_click", "set_value", "append_text", "toggle", "drag", "record", "copy_region", "type", "paste", "write_file", "edit_file",
             "remember", "forget", "open_path", "download", "mcp"];
-        string[] mutating = ["click", "double_click", "right_click", "set_value", "toggle", "type", "paste", "press", "scroll", "open", "drag", "window"];
-        string[] noCheckFirst = ["label", "line", "box", "zoom", "open", "record", "fetch", "read_file", "write_file", "remember", "forget", "web_search", "clipboard", "focus_window", "open_url", "edit_file", "find_files", "search_text", "render", "browser", "open_path", "download", "mcp", "delegate"];
+        string[] mutating = ["click", "double_click", "right_click", "set_value", "append_text", "toggle", "type", "paste", "press", "scroll", "open", "drag", "window"];
+        string[] noCheckFirst = ["label", "line", "box", "zoom", "open", "record", "fetch", "read_file", "write_file", "remember", "forget", "web_search", "clipboard", "focus_window", "open_url", "edit_file", "find_files", "search_text", "render", "browser", "open_path", "download", "mcp", "delegate", "board"];
         foreach (var handler in ActionDispatcher.Handlers)
         {
             var step = new Step(handler.Action, handler.Action == "press" ? "alt+f5" : "x");
@@ -125,7 +143,7 @@ public sealed class ActionHandlerTests
             Assert.True(StepGuard.Mutates(step) == mutating.Contains(handler.Action), "mutates " + handler.Action);
             Assert.True(handler.ChecksControlFirst == !noCheckFirst.Contains(handler.Action), "check first " + handler.Action);
             Assert.True(handler.HasScreenTarget == (handler.Action.Contains("click", StringComparison.Ordinal)
-                || handler.Action is "set_value" or "toggle" or "read_control"), "screen target " + handler.Action);
+                || handler.Action is "set_value" or "append_text" or "toggle" or "read_control"), "screen target " + handler.Action);
         }
         Assert.False(StepGuard.NeedsReview(new Step("window", "maximize")));
         Assert.True(StepGuard.NeedsReview(new Step("window", "close")));

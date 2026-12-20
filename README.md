@@ -7,7 +7,7 @@
 ### Say what you want. Piloto does it on your PC.
 
 A Windows agent that sees your screen, understands your request, by voice or text, and gets it done: clicks, keyboard,
-windows, apps and volume. It asks before anything that matters, and hands control back the moment you touch the mouse.
+windows, apps and volume. It asks before anything that matters, and you can stop it with Esc.
 
 [![Release](https://img.shields.io/github/v/release/Lordymine/piloto?include_prereleases&label=release&color=1fb8a5)](https://github.com/Lordymine/piloto/releases)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -41,9 +41,13 @@ button, adjusting an app's volume, copying something from one place to another. 
 - **Accessibility:** you can operate the computer **with your voice alone**, even in apps that were never designed for
   it, because Piloto sees the screen and uses Windows accessibility to find the controls.
 - **Safety first:** before each step it checks that the target is still the same; anything that changes something asks
-  for your confirmation; and if you touch the mouse or keyboard, it stops immediately: *"You took control"*.
+  for your confirmation. Press Esc to stop a task.
 
 ## What it does
+
+Piloto can [draw over open apps](docs/desenhos-desktop.md). Try “Jogo da velha”, “Escreva na tela: reunião às 15h” or “Aponte para Salvar”. Click the X to dismiss one drawing, drag it by the X to reposition it, or press Esc to clear the boards when idle. The independent pointer is the default for new users and previous Standard users. Apps that require physical input may ignore virtual clicks. For visible standard Windows Edit fields, coordinate-based `set_value` replaces the field contents and `append_text` adds text at the end of a background field. Both use direct input without a global paste. A single model click places a private caret in a compatible background Edit or in a separate native Edit while you type in another standard text box in the same window. The agent can type, paste, navigate with arrows, Home, End and Ctrl+Home/End, select with Shift or Ctrl+A and delete with Backspace or Delete. When you switch away from a native Edit after the agent clicks it, the next step can continue privately at the verified selection in the same request. Moving focus into the agent’s field blocks a pending private edit. Run [DemonstrarCursor.cmd](DemonstrarCursor.cmd) to preview the black agent cursor without sending any input. Global typing, pasting and shortcuts still share the keyboard. Independent mode checks the foreground window, focused native control, thread and process before sending each chunk or shortcut.
+
+The agent's isolated Chrome or Edge page supports private mouse clicks and text insertion. The `browser` action accepts `{"click":"#city","insert":"São José"}` on the open page or `{"click":"button.confirm"}` for a click alone. Use one unique CSS selector. Text goes at the clicked caret. This session uses a temporary profile and cannot operate your existing signed-in tabs.
 
 <table>
 <tr>
@@ -108,7 +112,7 @@ sight.
 | 💬 | **Live conversation with GPT behind it** | Gemini Live talks by voice and delegates complex requests to the GPT agent (ChatGPT via Codex), reporting progress as it goes. Interrupt by speaking; "stop" cancels. |
 | 📝 | **Cloud or local transcription** | **Groq** (Whisper Large V3) or **Google Gemini** in the cloud, with automatic fallback between the two; or **local Whisper**, so audio never leaves your computer. |
 | 🔊 | **Per-app volume and media keys** | "Set Chrome volume to 20", "mute Spotify", play/pause, next track. Simple phrases run locally, with no model. |
-| 🛡️ | **Action guard** | Checks the target before each step, asks for confirmation on anything that changes something, never blindly repeats an action that had no effect, and hands control back as soon as you move the mouse: *"You took control"*. |
+| 🛡️ | **Action guard** | Checks the target before each step, asks for confirmation on anything that changes something, never blindly repeats an action that had no effect, and stops on Esc. |
 | 🌗 | **Light and dark themes** | Follows the Windows theme or your choice, with its own fonts and support for keyboard and screen readers. |
 | 🔐 | **Privacy** | API keys encrypted by Windows (DPAPI), a local log with no keys, responses or speech, and nothing sent without a configured connection. |
 
@@ -204,6 +208,14 @@ updates only exist in the installed version. Details in [`CONTRIBUTING.md`](CONT
 Try: *"open the calculator"*, *"put the windows side by side"*, *"set Spotify volume to 20"*, *"what's on this
 screen?"*, *"open Paint and draw a house"*.
 
+### Pausing a typed agent task
+
+During a typed agent request, enter `pausar tarefa roteiro` in the bar. Use `listar tarefas`,
+`retomar tarefa roteiro` or `esquecer tarefa roteiro`. Up to 16 named requests and their plans can be
+saved locally under your Windows account with DPAPI. Starting Piloto never runs them automatically.
+Resuming starts a fresh client with new step and time limits on the original provider. The model must
+recheck the screen because the plan may be outdated. A reported completion removes the saved copy.
+
 ## Privacy and security
 
 - **Your data stays on your computer**, in `%LOCALAPPDATA%\SkydiveWindows`: `preferences.json` (connection,
@@ -243,7 +255,7 @@ Local commands (opening apps, scrolling, volume, media keys) always work. With l
 <summary><b>Can Piloto do something I don't want?</b></summary>
 
 By default, clicks, typing and keys outside the safe list ask for confirmation. The guard checks the target before each
-step, and moving the mouse or keyboard interrupts it immediately. It also asks before sending, buying or deleting
+step. Esc stops the task. Moving the mouse stops it only in shared pointer modes. It also asks before sending, buying or deleting
 anything when it needs you. Even so, this is an alpha: keep an eye on what it does.
 </details>
 

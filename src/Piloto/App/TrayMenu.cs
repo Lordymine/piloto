@@ -29,6 +29,24 @@ internal sealed class TrayMenu
         menu.Items.Add(Tr("Stop"), null, (_, _) => w.Services.Actions.StopAll());
         menu.Items.Add(Tr("Settings"), null, (_, _) => { w.Reveal(); w.OpenSettings(); });
         AddPointerMenu(menu);
+        var displays = new ToolStripMenuItem(Tr("Drawing display…"));
+        displays.Click += (_, _) =>
+        {
+            var actions = w.Services.Actions;
+            if (actions.WorkPending || Piloto.Desktop.SecureDesktop.Active()) return;
+            using var picker = new DisplayPicker(actions.Driver.Displays.Preferred);
+            if (picker.ShowDialog(w) == DialogResult.OK && !actions.WorkPending)
+                actions.Driver.Displays.Choose(picker.Selection);
+        };
+        menu.Items.Add(displays);
+        var resume = new ToolStripMenuItem(Tr("Resume last game"));
+        resume.Click += async (_, _) => await w.Services.Actions.ResumeLastGame();
+        menu.Items.Add(resume);
+        menu.Opening += (_, _) =>
+        {
+            displays.Enabled = !w.Services.Actions.WorkPending;
+            resume.Enabled = !w.Services.Actions.WorkPending && w.Services.Actions.Driver.HasRecovery;
+        };
         AddConfirmMenu(menu);
         // The dictation shortcut (Ctrl+Alt+D), also here for when it is taken by another app.
         var dictate = new ToolStripMenuItem(Tr("Dictate")) { ShortcutKeyDisplayString = "Ctrl+Alt+D" };
@@ -105,10 +123,10 @@ internal sealed class TrayMenu
 
     void AddPointerMenu(ContextMenuStrip menu)
     {
-        var group = new ToolStripMenuItem(Tr("Pointer tolerance"));
+        var group = new ToolStripMenuItem(Tr("Pointer mode"));
         menu.Items.Add(group);
         foreach (var (mode, name) in new[] { ("sensitive", Tr("Sensitive · 5 px")), ("standard", Tr("Standard · 10 px")),
-            ("controller", Tr("Controller · 16 px")) })
+            ("controller", Tr("Controller · 16 px")), ("independent", Tr("Independent pointer")) })
         {
             var choice = new ToolStripMenuItem(name) { Checked = w.Services.Actions.PointerMode == mode };
             group.DropDownItems.Add(choice);

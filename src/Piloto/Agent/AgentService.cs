@@ -14,6 +14,9 @@ namespace Piloto.Agent;
 internal sealed class AgentService : PilotService
 {
     AgentGoal? goal;
+    int gameRequestsAtStart;
+    internal PausedTask? Resumed { get; private set; }
+    internal PausedTasks Tasks => new(Path.GetDirectoryName(Path.GetFullPath(Context.PreferencesFile.Path))!);
 
     /// <summary>Creates the agent service (no goal until a request starts one).</summary>
     internal AgentService(PilotServices services) : base(services) { }
@@ -70,18 +73,21 @@ internal sealed class AgentService : PilotService
     }
 
     /// <summary>A request starts its goal (agent mode on an agent client); the plan is cleared.</summary>
-    internal void BeginGoal(string? request)
+    internal void BeginGoal(string? request, PausedTask? resume = null)
     {
-        goal = null;
+        EndGoal();
         ShowPlan([]);
         if (!AgentMode || !AgentClient(Connection.Provider)) return;
         var started = new AgentGoal(request, AgentSteps, AgentMinutes, Clock);
+        gameRequestsAtStart = Actions.Driver.GameRequests;
         started.Changed += () => OnUi(() => { if (goal == started) ShowPlan(started.Plan); });
         goal = started;
+        Resumed = resume;
+        if (resume != null) started.UpdatePlan(resume.Progress);
     }
 
     /// <summary>The goal ends (Finish, Stop, connection closed); the plan stays shown.</summary>
-    internal void EndGoal() => goal = null;
+    internal void EndGoal() { goal = null; Resumed = null; }
 
     /// <summary>Shows a plan in the bar (and reports the progress of a delegated goal).</summary>
     internal void ShowPlan(PlanItem[] plan)
@@ -118,8 +124,19 @@ internal sealed class AgentService : PilotService
         var current = goal;
         if (current == null) return false;
         var (outcome, shown) = AgentGoal.ParseReply(text);
-        if (outcome == Outcome.Done) current.Complete();
-        if (!current.Continues(outcome)) return false;
+        // Opening a local game hands the next move to the player. The game remains
+        // interactive independently of the model turn, even if the model says continue.
+        bool waitingForGame = Actions.Driver.GameOpen && Actions.Driver.GameRequests != gameRequestsAtStart;
+        if (outcome == Outcome.Done || waitingForGame)
+        {
+            current.Complete();
+            if (Resumed is { } saved)
+            {
+                try { Tasks.Remove(saved.Id); }
+                catch (Exception e) when (PausedTasks.StorageError(e)) { Log("Could not remove completed task"); }
+            }
+        }
+        if (!current.Continues(outcome, waitingForGame)) return false;
         int mine = Actions.Commands;
         Status = shown.Length > 0 ? shown : Tr("Continuing…");
         Connection.Busy = true;

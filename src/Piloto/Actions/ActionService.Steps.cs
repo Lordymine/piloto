@@ -75,6 +75,8 @@ internal sealed partial class ActionService
         token.ThrowIfCancellationRequested();
         if (local != null) { await RunLocal(local, picked, budget, mine, token); return; }
         // Every model connection is a live client.
+        if (Piloto.Actions.Map.PointTarget(text, Context.Language, strict: false) != null)
+            text += "\nMarque o alvo visível com uma seta usando board ou label. Se não puder identificá-lo, peça esclarecimento. Não clique nem abra arquivos.";
         await Connection.AskLive(text);
     }
     // A request with no local command: the local pointer marks a control of the active window; without a connection,

@@ -90,8 +90,11 @@ internal static partial class Scenarios
         Check(!goal.Continues(Outcome.Unknown), "no plan, no continuation");
         goal.UpdatePlan(JsonNode.Parse("""[{"title":"a","status":"done"},{"title":"b","status":"pending"}]"""));
         Check(!goal.Continues(Outcome.Done) && !goal.Continues(Outcome.Ask) && !goal.Continues(Outcome.Blocked), "explicit stop wins");
-        Check(goal.Continues(Outcome.Unknown) && goal.Continues(Outcome.Unknown) && !goal.Continues(Outcome.Unknown),
-            "two idle continuations at most");
+        Check(!goal.Continues(Outcome.Continue, waitingForGame: true) && !goal.Continues(Outcome.Unknown, waitingForGame: true),
+            "a launched game waits for the player even when the model requests continuation");
+        Check(!goal.Continues(Outcome.Unknown), "a pending plan does not restart a finished turn");
+        Check(goal.Continues(Outcome.Continue) && goal.Continues(Outcome.Continue) && !goal.Continues(Outcome.Continue),
+            "two explicit idle continuations at most");
         goal.Step();
         Check(goal.Continuations == 0 && goal.Continues(Outcome.Continue), "an action resets the idle count");
         goal.Complete();
