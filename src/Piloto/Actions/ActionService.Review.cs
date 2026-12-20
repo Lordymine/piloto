@@ -30,11 +30,80 @@ internal sealed partial class ActionService
 
     /// <summary>The guard of all steps, created on first use.</summary>
     internal StepGuard Guard => stepGuard ??= new StepGuard(new ControlAccess(new WindowsControls(), 2000),
-        () => Screen.PrimaryScreen!.Bounds,
+        () => Piloto.Desktop.Monitors.All,
         ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step));
     /// <summary>The executor of all batches, created on first use.</summary>
     internal Executor Executor => executor ??= new Executor(Driver, Guard, Shortcuts, () => approval != null,
-        () => { liveWatch?.Dispose(); liveWatch = null; });
+        () => { liveWatch?.Dispose(); liveWatch = null; }, DelegateTask, SetZoom);
+
+    // The region (0–1000 of the desktop) the model's images show, or null for the whole desktop.
+    RectangleF? zoom;
+    /// <summary>The region the model's images show, or null (the tests read it).</summary>
+    internal RectangleF? Zoom => zoom;
+    /// <summary>Sets (or clears) the region the model's images show.</summary>
+    internal void SetZoom(RectangleF? region) => zoom = region;
+
+    /// <summary>
+    /// The image region of a 0–1000 desktop region: the frame is the (scaled) whole desktop, so both axes scale by
+    /// their own factor; the result is clamped to the image.
+    /// </summary>
+    internal static Rectangle ImageRegion(RectangleF region, Rectangle desktop, Size image)
+    {
+        if (desktop.Width <= 0 || desktop.Height <= 0 || image.Width <= 0 || image.Height <= 0) return Rectangle.Empty;
+        double sx = image.Width / (double)desktop.Width, sy = image.Height / (double)desktop.Height;
+        var wanted = Rectangle.FromLTRB(
+            (int)Math.Floor(region.X * desktop.Width / 1000d * sx), (int)Math.Floor(region.Y * desktop.Height / 1000d * sy),
+            (int)Math.Ceiling((region.X + region.Width) * desktop.Width / 1000d * sx),
+            (int)Math.Ceiling((region.Y + region.Height) * desktop.Height / 1000d * sy));
+        return Rectangle.Intersect(wanted, new Rectangle(Point.Empty, image));
+    }
+
+    /// <summary>Runs a delegated sub-agent turn (the <c>delegate</c> step): it reads only and answers with text.</summary>
+    internal Task<string> DelegateTask(Subagent.Delegation delegation, CancellationToken ct) =>
+        Connection.Delegate(delegation, async () => (await ModelFrame(background: true, park: false))?.Url,
+            delegation.CanAct ? RunActingSteps : RunSubagentSteps, ct);
+
+    /// <summary>
+    /// Runs the steps of a sub-agent that may change the desktop: it gets its own guard and executor (the main batch's
+    /// guard is never disturbed), while a step that needs confirmation still opens the bar's one review panel (the
+    /// main batch is suspended, so there is only one). The steps are validated again first.
+    /// </summary>
+    internal async Task<string> RunActingSteps(Step[] steps, CancellationToken ct)
+    {
+        steps = StepRules.Validate(StepRules.Nodes(steps));
+        using var guard = new StepGuard(new ControlAccess(new WindowsControls(), 2000),
+            () => Piloto.Desktop.Monitors.All, ReadFrame, Approve, CapturedFrame.PatchMatches, step => ((IDesktop)Driver).Mark(step));
+        var executor = new Executor(Driver, guard, Shortcuts, () => approval != null,
+            () => { liveWatch?.Dispose(); liveWatch = null; });
+        var context = new ActionContext(executor, Driver, guard, false, null, steps.Length, ct, subagent: true);
+        Piloto.Desktop.CursorOverlay.Shared.ShowAt(((IDesktop)Driver).Cursor());
+        try
+        {
+            for (int index = 0; index < steps.Length; index++)
+            {
+                context.Index = index;
+                if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
+            }
+        }
+        finally { Piloto.Desktop.CursorOverlay.Shared.HideOverlay(); }
+        return context.Result;
+    }
+
+    /// <summary>
+    /// Runs the sub-agent's read-only steps: the outer batch is still executing, so they go straight to the handlers
+    /// in their own context (a second Executor.Act would refuse as "Another action is pending", and the guard is not
+    /// needed since nothing changes).
+    /// </summary>
+    internal async Task<string> RunSubagentSteps(Step[] steps, CancellationToken ct)
+    {
+        var context = new ActionContext(Executor, Driver, Guard, true, null, steps.Length, ct, subagent: true);
+        for (int index = 0; index < steps.Length; index++)
+        {
+            context.Index = index;
+            if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
+        }
+        return context.Result;
+    }
 
     // media("frame"): the guard compares the same ≤1440 px frames that models receive.
     // media("frame") rejects after 25 s with "Screen capture timed out."
@@ -42,12 +111,22 @@ internal sealed partial class ActionService
     {
         var capture = Task.Run(() =>
         {
+            using var timing = Piloto.Infrastructure.Timing.Shared.Measure("capture.frame");
             using var bare = Piloto.Desktop.Capture.Screen(cursor: false);
             using var full = (Bitmap)bare.Clone();
             Piloto.Desktop.Capture.DrawPointer(full);
-            return new CapturedFrame(Piloto.Desktop.Capture.Scaled(full), Piloto.Desktop.Capture.Scaled(bare));
+            var frame = new CapturedFrame(Piloto.Desktop.Capture.Scaled(full), Piloto.Desktop.Capture.Scaled(bare));
+            // Encode the JPEG here, on the worker: the UI thread only reads the cached data URL later.
+            _ = frame.Url;
+            return frame;
         });
-        try { return await capture.WaitAsync(TimeSpan.FromSeconds(25)); }
+        try
+        {
+            var result = await capture.WaitAsync(TimeSpan.FromSeconds(25));
+            if (Piloto.Infrastructure.Timing.Shared.Due("capture.frame"))
+                DiagnosticLog.Write("timing: " + Piloto.Infrastructure.Timing.Shared.Report());
+            return result;
+        }
         catch (TimeoutException)
         {
             _ = capture.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Image.Dispose(); }, TaskScheduler.Default);
@@ -116,7 +195,10 @@ internal sealed partial class ActionService
         var actions = steps.Where(s => s.action != "answer").ToArray();
         if (actions.Length == 0) { lastResult = ""; return; }
         await Guard.Observe(frame == null ? null : new CapturedFrame(Piloto.Desktop.Capture.Scaled(frame)));
-        lastResult = await Execute(actions, false, ct);
+        // The agent's own pointer while it acts (the system cursor is hidden meanwhile).
+        Piloto.Desktop.CursorOverlay.Shared.ShowAt(((IDesktop)Driver).Cursor());
+        try { lastResult = await Execute(actions, false, ct); }
+        finally { Piloto.Desktop.CursorOverlay.Shared.HideOverlay(); }
         if (lastResult.Length > 0 && plan == null) Status = lastResult;
     }
 
@@ -194,9 +276,11 @@ internal sealed partial class ActionService
             ? Review.Capture(frame.Seen, step).Picture(step) : null;
         string title = Tr(step.action switch
         {
-            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "record" => "Record screen",
-            "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "drag" => "Drag",
-                "window" => "Close window", _ => "Pointer",
+            "click" => "Click", "double_click" => "Double-click", "right_click" => "Right-click", "set_value" => "Set value", "toggle" => "Toggle control", "read_control" => "Read control", "record" => "Record screen",
+            "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "paste" => "Paste text", "drag" => "Drag",
+                "window" => "Close window", "write_file" => "Write file", "edit_file" => "Edit file", "clipboard" => "Read clipboard",
+                "remember" => "Remember", "forget" => "Forget", "open_path" => "Open file", "download" => "Download file", "mcp" => "Use MCP tool",
+                _ => "Pointer",
         });
         string details = click
             ? (proposal.Item == null ? "" : proposal.Item.Name + " · ") + Math.Round(step.x!.Value / 10, MidpointRounding.AwayFromZero)
@@ -208,12 +292,15 @@ internal sealed partial class ActionService
                 + Math.Round(step.x2!.Value / 10, MidpointRounding.AwayFromZero) + "%, "
                 + Math.Round(step.y2!.Value / 10, MidpointRounding.AwayFromZero) + "%"
             : step.action == "window" ? step.target ?? Tr("Active window")
+            : step.action == "clipboard" ? Tr("The clipboard text goes to the model")
+            : step.action == "write_file" ? Piloto.Actions.Handlers.WriteFileHandler.Parse(step.text).Path
+            : step.action == "edit_file" ? Piloto.Actions.Handlers.EditFileHandler.Parse(step.text).Path
             : step.text ?? "";
         var panel = new ReviewPanel(title, details, picture, frozen.Name);
         // The panel keeps clear of the point the step acts on.
         if (step.x is double sx && step.y is double sy)
         {
-            var screen = Screen.PrimaryScreen!.Bounds;
+            var screen = Piloto.Desktop.Monitors.All;
             panel.Avoid = new Point(screen.X + (int)(sx * screen.Width / 1000), screen.Y + (int)(sy * screen.Height / 1000));
         }
         reviewPanel = panel;
@@ -240,6 +327,7 @@ internal sealed partial class ActionService
         // disarm(); busy = false; a finished request also ends the wait for a second Esc.
         escapeArmed = false;
         recoveries = 0;
+        Connection.CloseSubagents();
         // A finished request ends its goal (the plan stays shown).
         Agent.EndGoal();
         // Finish receives app statuses and model answers alike, so its content is never logged (only the length);

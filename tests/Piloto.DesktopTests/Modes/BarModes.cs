@@ -17,6 +17,30 @@ internal sealed class AgentTestMode : BarMode
 }
 
 /// <summary>
+/// <c>--cursor-test</c>: the agent's own cursor overlay - shown at the pointer, eased to a new point,
+/// hidden again - with the system cursor restored. Moves the real pointer and returns it.
+/// </summary>
+internal sealed class CursorTestMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--cursor-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestCursor();
+}
+
+/// <summary>
+/// <c>--delegate-test</c>: the delegate action end to end with fake live clients - the read-only sub-agent's answer
+/// comes back, its tool is filtered, a click is refused and its client is closed; no network, no real input.
+/// </summary>
+internal sealed class DelegateTestMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--delegate-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestDelegate();
+}
+
+/// <summary>
 /// <c>--theme-test [light|dark]</c>: the light and dark themes switched live with the bar open, without restarting. Captures the
 /// bar's four states, the five Settings sections, the connection guide and the review card in obj/ui-004/ and checks the colors. The
 /// card is opened by ProposeModel and canceled: nothing is approved or typed.
@@ -230,4 +254,16 @@ internal sealed class OverlayTestMode : TestMode
     internal override string Flag => "--overlay-test";
     /// <inheritdoc/>
     protected override void Execute() => TestPilot.TestOverlay();
+}
+
+/// <summary>
+/// <c>--dictate-test</c>: dictation's typing half (the voice comes from the microphone): the bar takes the focus, a
+/// fixture window is the tracked target, and Dictate gives it the focus back and types there.
+/// </summary>
+internal sealed class DictateMode : BarMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--dictate-test";
+    /// <inheritdoc/>
+    protected override void Start(TestPilot ui) => ui.TestDictate();
 }

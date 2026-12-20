@@ -82,7 +82,7 @@ exist and why they stay are in [Dependency cycles](#dependency-cycles).
 | Shared state (config, preferences, status, log, UI thread) | `App/PilotContext.cs` |
 | The services' base class, the `PilotServices` registry and `IPilotWindow` | `App/PilotService.cs` |
 | What the bar shows (request, status, microphone level, "ready to confirm") | `App/BarModel.cs`, `App/BarControls.cs` |
-| Tray menu and global hotkeys (Ctrl + Space) | `App/TrayMenu.cs`, `App/BarWindow.cs` |
+| Tray menu and global hotkeys (Ctrl + Space, Ctrl + Alt + D for dictation) | `App/TrayMenu.cs`, `App/BarWindow.cs` |
 | One instance per user | `App/SingleInstance.cs` |
 | Esc during an action | `App/EscapeHook.cs`, `Actions/ActionService.cs` (`WatchEscape`) |
 | A request's target window (the app the request acts on, never the bar) | `Desktop/Destination.cs` |
@@ -251,11 +251,37 @@ classDiagram
     TestMode <|-- ModelsMode
 ```
 
-There are 17 actions (`StepRules.Actions`): open, move, click, double_click, right_click, scroll, press, type, label,
-box, line, copy_region, record, wait, drag, window, volume; the registry and its order live in
+There are 35 actions (`StepRules.Actions`): open, move, click, double_click, right_click, scroll, press, type, label,
+box, line, copy_region, record, wait, drag, window, volume, fetch, read_file, write_file, remember, forget, web_search,
+clipboard, focus_window, open_url, edit_file, find_files, search_text, render, browser, open_path, download, mcp,
+delegate; the registry and its order live in
 `ActionDispatcher.Handlers`, and `StepRules.Actions` is derived from it (`ActionDispatcher.Actions`), never edited by
 hand. For `TestMode` the diagram shows only examples: there is one mode per flag (full list in
 [`testing.md`](testing.md)).
+
+The actions added beyond the original desktop set: `fetch` reads a public http(s) URL (HTML as text, JSON untouched),
+`read_file` reads a text file (or the text of a .docx, .pptx or .xlsx) or lists a folder, `write_file` and `edit_file` write (both reviewed), `remember` stores a
+fact in the memory, `web_search` searches the web, `clipboard` reads (reviewed) or writes the clipboard, `focus_window`
+lists or focuses an open window and `open_url` opens an address in the browser. `find_files` and `search_text` search a
+folder, `wait` waits for a window or some seconds, `render` reads a page after its scripts ran, `browser` drives a hidden
+page kept between steps (Chrome DevTools Protocol, `Desktop/HeadlessBrowser`), `open_path` shows a file or folder with
+its usual app (reviewed, never programs or scripts), `download` saves a public address to a file (reviewed) and `mcp`
+lists and uses the tools, resources and prompts of the MCP servers the user configured (reviewed). `delegate` hands a research task to a read-only sub-agent: a second live client of the same provider (`ConnectionService.Delegate`) with a short turn, the filtered tool of `Actions/Subagent.cs` (fetch, read_file, find_files, search_text, web_search, render, browser) and its own nested step run (`ActionService.RunSubagentSteps`, no second `Executor.Act`). Its tool also has `mcp`, but only for reading (list, tools, resources, prompts): `Subagent.CheckMcp` refuses an MCP tool call, and the turn is stopped after two minutes. Consecutive `delegate` steps of one batch run concurrently (`Executor.Execute`); a delegate step may also name a role (research or review) and a name (the same sub-agent, kept by `ConnectionService` for the turn, answers later tasks with its context; `Subagent.Parse`). With `act: true` the sub-agent may change the desktop: it runs with its own `StepGuard` and `Executor` (`ActionService.RunActingSteps`), so the main batch's guard is untouched, while a confirmation still opens the bar's one review panel (the main batch is suspended); it never runs in parallel and can never delegate, and a step running beside others keeps to stateless reads (`Subagent.ParallelAllowed`: fetch, read_file, find_files, search_text, web_search), so the shared browser page and MCP processes are never used by two sub-agents at once. They live in `Actions/Handlers/` beside the others and
+share the single `desktop` tool. Across sessions, `Infrastructure/Memory` (memory.json),
+`Infrastructure/Skills` (the skills folder), `Infrastructure/ConversationLog` (conversation.json, the recap of the last
+exchanges) and the user preferences all reach the prompt through `ChatCallbacks.PromptContext`;
+`Infrastructure/Timing` aggregates capture timings for the diagnostic log; `Infrastructure/Mcp` speaks to MCP servers
+over stdio (kept up between calls, closed when idle or at exit), configured by the user in `%LOCALAPPDATA%\SkydiveWindows\mcp.json` (Settings › Agent lists them and opens the file):
+
+```json
+{"servers":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","C:\\"],
+  "env":{"GITHUB_TOKEN":"${GITHUB_TOKEN}"},"cwd":"C:\\work"},
+ {"name":"remote","url":"https://mcp.example.com/mcp","headers":{"Authorization":"Bearer ${GITHUB_TOKEN}"}}]}
+```
+
+A stdio server inherits the app's environment plus its `env` values and runs in its `cwd`; `${NAME}` in an env value or a header is replaced with the environment variable (`McpServers.Expand`; a missing one keeps the placeholder). The instructions a server sends in the initialize answer are shown with its tools (`McpServers.Tools`).
+
+A remote server that answers 401 needs an OAuth login (`Infrastructure/McpAuth`): `mcp` with `{"server":"x","authorize":true}` discovers the authorization server from the protected-resource metadata (RFC 9728) and its metadata (RFC 8414), registers a public client, opens the browser with PKCE and a loopback callback, and keeps the token in `mcp-auth.json` beside `mcp.json`; later connections send it (refreshed first when it expired, when there is a refresh token).
 
 ## Flows
 

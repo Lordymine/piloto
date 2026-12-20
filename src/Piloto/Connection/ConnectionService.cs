@@ -28,7 +28,11 @@ internal sealed partial class ConnectionService : PilotService
     string? selectedModel;
     CancellationTokenSource turn = new();
     CodexServer? auth;
-    readonly System.Windows.Forms.Timer idle = new() { Interval = 90000 };
+    Voice.LiveSpeaker? speaker;
+    readonly System.Windows.Forms.Timer idle = new() { Interval = IdleMilliseconds(DefaultIdleMinutes) };
+
+    /// <summary>True while the Realtime voice is playing (the microphone's echo gate reads it).</summary>
+    internal bool SpeakerPlaying => speaker?.Playing == true;
 
     /// <summary>Creates the connection service (nothing connects until a request needs it).</summary>
     internal ConnectionService(PilotServices services) : base(services)
@@ -89,8 +93,18 @@ internal sealed partial class ConnectionService : PilotService
     /// <summary>A connection is configured: a saved provider or an available key.</summary>
     internal bool Configured() => Str(Config["provider"]) != null || Providers.AvailableKey(Config, Providers.ProcessEnv()) != null;
 
-    /// <summary>The idle timer (90 s): closes an idle connection.</summary>
-    internal void StartIdle() { idle.Stop(); idle.Start(); }
+    /// <summary>The default minutes a connection stays warm after its last request.</summary>
+    internal const int DefaultIdleMinutes = 5;
+    /// <summary>The idle timeout of some minutes (clamped to 1–60), in milliseconds.</summary>
+    internal static int IdleMilliseconds(int minutes) => Math.Clamp(minutes, 1, 60) * 60_000;
+    /// <summary>The minutes chosen in the settings (the default when absent or invalid).</summary>
+    internal int IdleMinutes => Config["idleMinutes"] is System.Text.Json.Nodes.JsonValue v
+        && v.TryGetValue<int>(out var n) ? Math.Clamp(n, 1, 60) : DefaultIdleMinutes;
+    /// <summary>Starts (or restarts) the idle timer with the chosen timeout: an idle connection closes after it, so a
+    /// longer one keeps the conversation thread warm between requests.</summary>
+    internal void StartIdle() { idle.Interval = IdleMilliseconds(IdleMinutes); idle.Stop(); idle.Start(); }
+    /// <summary>A new timeout applies at once while the timer is running.</summary>
+    internal void RestartIdle() { if (idle.Enabled) StartIdle(); }
 
     /// <summary>Stops the idle timer.</summary>
     internal void StopIdle() => idle.Stop();
@@ -264,12 +278,68 @@ internal sealed partial class ConnectionService : PilotService
         Agent.EndGoal();
         // Stop also ends the batch the client is running.
         CancelTurn();
+        CloseSubagents();
         var old = client;
         client = null; callbacks = null; Busy = false; selectedModel = null; Connecting = false; Voice.InvalidateAttempt();
         Actions.DisarmWatch();
         Actions.ClearModelFrames();
+        speaker?.Dispose();
+        speaker = null;
         old?.Close();
         Conversation.DetachGeminiVoice();
+    }
+
+    /// <summary>
+    /// Forgets the kept ChatGPT thread (a new conversation): the next connection starts a new one. True when a
+    /// thread was kept.
+    /// </summary>
+    internal bool ClearThread()
+    {
+        if (Str(Config["threadId"]) == null && Str(Config["threadModel"]) == null) return false;
+        var next = (JsonObject)Config.DeepClone();
+        next.Remove("threadId"); next.Remove("threadModel"); next.Remove("threadVersion");
+        Context.PreferencesFile.Save(next);
+        Context.Config = next;
+        return true;
+    }
+
+    /// <summary>The kept ChatGPT thread (its model, id and app version), or null.</summary>
+    internal KeptThread? CurrentThread() =>
+        Str(Config["threadModel"]) is string model && Str(Config["threadId"]) is string id
+            ? new KeptThread(model, id, Str(Config["threadVersion"]) ?? "") : null;
+
+    /// <summary>The ChatGPT threads left behind, newest first (the preferences' threadHistory).</summary>
+    internal JsonArray Threads() => Config["threadHistory"] as JsonArray ?? [];
+
+    /// <summary>Keeps the current thread in the history and forgets it: the next connection starts a new one.</summary>
+    internal void NewThread()
+    {
+        var history = CurrentThread() is { } kept ? ThreadHistory.Add(Threads(), kept, DateTimeOffset.Now) : Threads();
+        SaveThreads(null, history);
+        StopChat();
+    }
+
+    /// <summary>Resumes the thread at the position of the history (the current one takes its place), or does nothing.</summary>
+    internal void ResumeThread(int index)
+    {
+        if (ThreadHistory.Get(Threads(), index) is not { } chosen) return;
+        var history = ThreadHistory.Remove(Threads(), chosen.Id);
+        if (CurrentThread() is { } current && current.Id != chosen.Id)
+            history = ThreadHistory.Add(history, current, DateTimeOffset.Now);
+        SaveThreads(chosen, history);
+        StopChat();
+    }
+
+    // The current thread and the history together, saved: null starts a new thread.
+    void SaveThreads(KeptThread? current, JsonArray history)
+    {
+        var next = (JsonObject)Config.DeepClone();
+        if (current is { } kept)
+        { next["threadModel"] = kept.Model; next["threadId"] = kept.Id; next["threadVersion"] = kept.Version; }
+        else { next.Remove("threadModel"); next.Remove("threadId"); next.Remove("threadVersion"); }
+        next["threadHistory"] = history;
+        Context.PreferencesFile.Save(next);
+        Context.Config = next;
     }
 
     /// <summary>case "reconnect": if ($("settings").hidden) openSettings(null, true)</summary>
@@ -303,6 +373,13 @@ internal sealed partial class ConnectionService : PilotService
     internal async Task AskLive(string text)
     {
         var live = Connect();
+        // A fact remembered since this client was created still reaches the next request.
+        if (callbacks != null)
+        {
+            callbacks.Memory = Piloto.Infrastructure.Memory.Shared.Prompt(request: text);
+            callbacks.Skills = Piloto.Infrastructure.Skills.Shared.Prompt();
+            callbacks.Recap = Piloto.Infrastructure.ConversationLog.Shared.Prompt();
+        }
         int mine = Actions.Commands;
         // A typed request is a goal (agent mode); it ends with Finish, Stop or a newer request.
         Agent.BeginGoal(text);

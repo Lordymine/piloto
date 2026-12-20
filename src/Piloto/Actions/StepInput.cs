@@ -55,6 +55,8 @@ internal sealed class StepInput
     internal double[][]? Path { get; set; }
     /// <summary>Target of the window or volume.</summary>
     internal string? Target { get; set; }
+    /// <summary>Index of the numbered control in the hints (any action that acts on the screen).</summary>
+    internal int? Element { get; set; }
     /// <summary>Volume level, change and mute (volume only).</summary>
     internal int? Level { get; set; }
     /// <inheritdoc cref="Level"/>
@@ -85,6 +87,16 @@ internal sealed class StepInput
     internal string? TrimmedString(string key) =>
         node[key] is JsonValue value && value.TryGetValue<string>(out var text) ? Piloto.Compat.Js.Trim(text) : null;
 
+    /// <summary>
+    /// "Invalid element" unless the element index is a whole number from 1 to 80; reads it into <see cref="Element"/>.
+    /// </summary>
+    internal void CheckElement()
+    {
+        if (!Present("element")) return;
+        Element = Integer("element");
+        if (Element is not (>= 1 and <= 80)) throw new InvalidDataException("Invalid element");
+    }
+
     /// <summary>"Invalid position" unless x and y are in 0–1000 (when required, or when one of them came).</summary>
     internal void CheckPosition(bool required)
     {
@@ -100,5 +112,5 @@ internal sealed class StepInput
     }
 
     /// <summary>The validated step.</summary>
-    internal Step Build() => new(Action, Text, X, Y, W, H, Dy, Seconds, X2, Y2, Path, Target, Level, Change, Mute);
+    internal Step Build() => new(Action, Text, X, Y, W, H, Dy, Seconds, X2, Y2, Path, Target, Level, Change, Mute, Element);
 }

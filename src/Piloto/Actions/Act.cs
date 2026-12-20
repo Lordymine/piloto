@@ -58,7 +58,7 @@ internal interface IDesktop
     Task<byte[]> CropPng(Step step, CancellationToken ct);
     /// <summary>Copies the PNG to the clipboard.</summary>
     void CopyPng(byte[] png);
-    /// <summary>Records the primary monitor for the requested seconds and returns the path of the saved file.</summary>
+    /// <summary>Records the screen for the requested seconds and returns the path of the saved file.</summary>
     Task<string> Record(int seconds, CancellationToken ct);
     /// <summary>
     /// Opens a program, folder or installed app (<c>open</c>). <c>open</c>: what this batch's validation established for its
@@ -102,7 +102,8 @@ internal sealed record OpenContext(WindowsApp? Picked, IReadOnlyList<WindowsApp[
 /// <c>disarm</c> disarms the stop shortcut when the batch starts.
 /// </remarks>
 internal sealed class Executor(IDesktop desktop, StepGuard guard, LocalCommands shortcuts, Func<bool>? reviewing = null,
-    Action? disarm = null)
+    Action? disarm = null, Func<Subagent.Delegation, CancellationToken, Task<string>>? delegating = null,
+    Action<RectangleF?>? zoom = null)
 {
     CancellationTokenSource? executing;
     /// <summary>A batch is running.</summary>
@@ -116,6 +117,8 @@ internal sealed class Executor(IDesktop desktop, StepGuard guard, LocalCommands 
     internal int DragPause = 6;
     /// <summary>The volume mixer (the tests use a fake one; null: the Windows mixer, opened at each step).</summary>
     internal IAudioMixer? Mixer;
+    /// <summary>Runs a delegated sub-agent turn (set by ActionService; null: delegate is unsupported).</summary>
+    internal Func<Subagent.Delegation, CancellationToken, Task<string>>? Delegate => delegating;
 
     /// <summary>
     /// Runs a batch of 1–MaxSteps steps and returns the result text for the model or the bar. Refuses ("Paused ·
@@ -141,13 +144,36 @@ internal sealed class Executor(IDesktop desktop, StepGuard guard, LocalCommands 
         ct.ThrowIfCancellationRequested();
         disarm?.Invoke();
         if (!localOnly) shortcuts.Reset();
-        var context = new ActionContext(this, desktop, guard, localOnly, open, steps.Length, ct);
+        var context = new ActionContext(this, desktop, guard, localOnly, open, steps.Length, ct, zoom: zoom);
         for (int index = 0; index < steps.Length; index++)
         {
+            // Consecutive delegate steps of one model batch run together (the sub-agents always read only).
+            int end = index;
+            while (end < steps.Length && Together(steps[end])) end++;
+            if (!localOnly && end - index > 1)
+            {
+                var parts = new List<ActionContext>();
+                for (int i = index; i < end; i++)
+                    parts.Add(new ActionContext(this, desktop, guard, localOnly, open, 1, ct, parallel: true) { Index = i });
+                var outcomes = await Task.WhenAll(parts.Select(part => ActionDispatcher.RunAsync(steps[part.Index], part, Admit)));
+                // The answers are appended in the order of the steps, whatever order they finished in.
+                foreach (var part in parts) if (part.Result.Length > 0) context.Append(part.Result);
+                index = end - 1;
+                if (outcomes.Any(ok => !ok)) break;
+                continue;
+            }
             context.Index = index;
             if (!await ActionDispatcher.RunAsync(steps[index], context, Admit)) break;
         }
         return context.Result;
+    }
+
+    // A delegate step that can run beside others: unnamed (a named one keeps a session, one task at a time) and read-only.
+    static bool Together(Step step)
+    {
+        if (step.action != "delegate") return false;
+        try { var delegation = Subagent.Parse(step.text ?? ""); return delegation.Name == null && !delegation.CanAct; }
+        catch (InvalidDataException) { return false; }
     }
 
     /// <summary>text.match(/.{1,60}/gsu): splits by Unicode code points, never in the middle of a surrogate pair.</summary>

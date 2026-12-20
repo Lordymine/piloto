@@ -22,7 +22,22 @@ internal sealed class TypeHandler : StepHandler
             context.Desktop.Type(chunk);
             await context.Delay(12);
         }
-        return await context.Settle(step);
+        bool settled = await context.Settle(step);
+        // A field that exposes its value and does not hold the text: the focus may have been elsewhere.
+        if (!context.LocalOnly && await context.Guard.FocusedValue() is string value && !Landed(value, step.text!))
+            context.Append("The text is not in the focused field. Check where the focus is before typing again.");
+        return settled;
+    }
+
+    /// <summary>
+    /// Whether the typed text appears in the field's value: letters and digits only, ignoring case, so masks and
+    /// formatting (phone numbers, upper-cased input) still match. An empty value never holds the text.
+    /// </summary>
+    internal static bool Landed(string value, string text)
+    {
+        static string Plain(string s) => new(s.Where(char.IsLetterOrDigit).ToArray());
+        var typed = Plain(text);
+        return typed.Length == 0 || Plain(value).Contains(typed, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>text.match(/.{1,60}/gsu): splits by Unicode code points, never in the middle of a surrogate pair.</summary>

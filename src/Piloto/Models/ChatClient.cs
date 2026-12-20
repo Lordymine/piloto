@@ -48,6 +48,10 @@ internal class ChatClient : LiveClientBase
     /// <summary>The endpoint used when there is no <c>StaticEndpoint</c>; null until set.</summary>
     internal string? Endpoint;
     CancellationTokenSource? turn;
+    // Bounded corrective retries of an invalid tool batch in this turn (agent mode keeps the goal's own limit).
+    int retries;
+    // The last batch could not change the screen (fetch, files, memory…): the next round reuses the capture.
+    bool quiet;
     /// <summary>The local commands recognized in the transcribed speech.</summary>
     internal LocalCommands Shortcuts => cb.Shortcuts ??= new LocalCommands();
     /// <summary>The id of the chosen model.</summary>
@@ -83,6 +87,8 @@ internal class ChatClient : LiveClientBase
     {
         if (Closed) return;
         turn?.Cancel();
+        retries = 0;
+        quiet = false;
         var endpoint = StaticEndpoint ?? Endpoint!;
         var current = turn = pending?.Controller ?? new CancellationTokenSource();
         var signal = current.Token;
@@ -98,23 +104,30 @@ internal class ChatClient : LiveClientBase
             var messages = Opening();
             JsonObject prompt = Prompt(text, audio);
             var seen = new HashSet<string>();
+            string? lastFrame = null, lastUrl = null, lastHint = null;
             // 20 rounds by default; agent mode raises the per-turn limit and the goal enforces its own step limit.
             for (int i = 0; i < cb.Rounds; i++)
             {
                 cb.Arm();
                 cb.Status("Looking…");
-                var url = await Js.Await(cb.Frame());
+                // After a batch that cannot change the screen, the same capture and hint are still valid.
+                bool reuse = i > 0 && quiet && lastUrl != null;
+                var url = reuse ? lastUrl! : await Js.Await(cb.Frame());
                 if (signal.IsCancellationRequested) return;
-                var hint = cb.Observe == null ? null : await Js.Await(cb.Observe(url!));
+                var hint = reuse ? lastHint : cb.Observe == null ? null : await Js.Await(cb.Observe(url!));
                 if (signal.IsCancellationRequested) return;
-                var content = UserContent(i, prompt, hint, url);
+                lastUrl = url; lastHint = hint;
+                var hash = Subscription.FrameHash(url);
+                var unchanged = reuse || hash != null && hash == lastFrame;
+                lastFrame = hash;
+                var content = UserContent(i, prompt, hint, url, unchanged);
                 messages.Add(new JsonObject { ["role"] = "user", ["content"] = content });
                 cb.Status("Thinking…");
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(signal);
                 limit.CancelAfter(90000);
                 expired = limit.Token;
                 var tool = cb.Tool;
-                using var res = await Js.Await(Send(endpoint, RequestBody(messages, tool), limit.Token));
+                using var res = await Js.Await(SendWithRetry(endpoint, messages, tool, limit.Token));
                 if (!res.IsSuccessStatusCode) throw new InvalidDataException(StatusMessage((int)res.StatusCode));
                 var message = await Js.Await(ChatStream.Read(res, limit.Token,
                     partial => { if (!signal.IsCancellationRequested) cb.Status(partial); }, Label));
@@ -123,11 +136,31 @@ internal class ChatClient : LiveClientBase
                 var reply = message as JsonObject;
                 int calls = JsLength(reply?["tool_calls"]);
                 if (calls == 0) { Answer(reply, text); return; }
-                var (id, parsed) = ToolCall(reply!, calls, tool, seen);
-                if (cb.Agent) cb.Plan?.Invoke(parsed is JsonObject withPlan ? withPlan["plan"] : null);
-                string actResult = await RunTool(parsed, signal);
-                if (signal.IsCancellationRequested) return;
-                Keep(messages, content, reply!, id, actResult);
+                var callsToRun = ToolCalls(reply!, calls, tool, seen);
+                bool allQuiet = true;
+                // The assistant message goes once; every call needs its own tool message (even a refused one),
+                // otherwise the next request is malformed.
+                while (content.Count > 1) content.RemoveAt(1);
+                messages.Add(reply!);
+                foreach (var (id, parsed) in callsToRun)
+                {
+                    if (cb.Agent) cb.Plan?.Invoke(parsed is JsonObject withPlan ? withPlan["plan"] : null);
+                    string actResult;
+                    try { actResult = await RunTool(parsed); allQuiet &= quiet; }
+                    // A batch the model got wrong (an unknown action, a position off 0–1000) goes back to it instead of
+                    // ending the request; two corrections per turn are enough outside agent mode. Nothing ran, so the
+                    // same call id may come again in the corrected batch.
+                    catch (InvalidDataException e) when (!signal.IsCancellationRequested && (cb.Agent || retries++ < 2))
+                    {
+                        seen.Remove(id);
+                        actResult = Subscription.AgentInvalid(e);
+                        allQuiet = false;
+                    }
+                    if (signal.IsCancellationRequested) return;
+                    messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id,
+                        ["content"] = string.IsNullOrEmpty(actResult) ? "Executed" : actResult });
+                }
+                quiet = allQuiet;
             }
             throw new InvalidDataException("Paused after " + cb.Rounds + " steps.");
         }
@@ -172,7 +205,7 @@ internal class ChatClient : LiveClientBase
     List<JsonObject> Opening()
     {
         var messages = new List<JsonObject> {
-            new() { ["role"] = "system", ["content"] = RealtimeLive.Instructions + cb.AgentSuffix + "\n" + cb.Preferences } };
+            new() { ["role"] = "system", ["content"] = RealtimeLive.Instructions + cb.AgentSuffix + "\n" + cb.PromptContext } };
         messages.AddRange(History.Select(h => (JsonObject)h.DeepClone()));
         return messages;
     }
@@ -184,9 +217,10 @@ internal class ChatClient : LiveClientBase
         : new JsonObject { ["type"] = "text", ["text"] = text };
 
     // The user message of a round: the request (or "Updated screen…" after the first), the hint and the screenshot.
-    static JsonArray UserContent(int round, JsonObject prompt, string? hint, string? url)
+    static JsonArray UserContent(int round, JsonObject prompt, string? hint, string? url, bool unchanged)
     {
-        var content = new JsonArray(round > 0 ? new JsonObject { ["type"] = "text", ["text"] = "Updated screen after your actions." }
+        var content = new JsonArray(round > 0 ? new JsonObject { ["type"] = "text", ["text"] = unchanged
+            ? "Updated screen after your actions. The screen did not change." : "Updated screen after your actions." }
             : (JsonObject)prompt.DeepClone());
         if (!string.IsNullOrEmpty(hint)) content.Add(new JsonObject { ["type"] = "text", ["text"] = hint });
         content.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = url } });
@@ -216,15 +250,38 @@ internal class ChatClient : LiveClientBase
         return Request(endpoint, HttpMethod.Post, headers, new StringContent(Js.Stringify(body), Encoding.UTF8), "error", limit);
     }
 
-    // The round that ran a tool stays in the conversation: the user message without its image or hint, the call and
-    // its result.
-    static void Keep(List<JsonObject> messages, JsonArray content, JsonObject reply, string id, string actResult)
+    /// <summary>
+    /// A failure of the connection itself (not a refusal): a reset, a refused socket or a broken stream. A bare
+    /// <c>HttpRequestException</c> is a redirect refusal or a policy failure (fetch failed), which is never retried.
+    /// </summary>
+    internal static bool Transient(Exception e) =>
+        e is IOException or System.Net.Sockets.SocketException
+        || e is HttpRequestException { InnerException: { } cause } && Transient(cause);
+
+    /// <summary>The wait between retries (tests make it immediate).</summary>
+    internal static Func<TimeSpan, CancellationToken, Task> Pause = (wait, ct) => Task.Delay(wait, ct);
+
+    // Sends the request, retrying a rate limit, a server error (429, 5xx) or a lost connection twice with a short wait
+    // (Retry-After when the provider sends it, at most 2 s).
+    async Task<HttpResponseMessage> SendWithRetry(string endpoint, List<JsonObject> messages, JsonObject tool,
+        CancellationToken limit)
     {
-        // content.splice(1): the previous turn keeps only its text, never its image or hint.
-        while (content.Count > 1) content.RemoveAt(1);
-        messages.Add(reply);
-        messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = string.IsNullOrEmpty(actResult)
-            ? "Executed" : actResult });
+        for (int attempt = 0; ; attempt++)
+        {
+            HttpResponseMessage res;
+            try { res = await Js.Await(Send(endpoint, RequestBody(messages, tool), limit)); }
+            catch (Exception e) when (attempt < 2 && !limit.IsCancellationRequested && Transient(e))
+            {
+                await Pause(TimeSpan.FromMilliseconds(300 * (attempt + 1)), limit);
+                continue;
+            }
+            int status = (int)res.StatusCode;
+            if (res.IsSuccessStatusCode || attempt >= 2 || status != 429 && status < 500) return res;
+            var wait = res.Headers.RetryAfter?.Delta ?? TimeSpan.FromMilliseconds(300 * (attempt + 1));
+            res.Dispose();
+            if (wait > TimeSpan.FromSeconds(2)) wait = TimeSpan.FromSeconds(2);
+            if (wait > TimeSpan.Zero) await Pause(wait, limit);
+        }
     }
 
     // The error of a refused request, by HTTP status.
@@ -247,41 +304,40 @@ internal class ChatClient : LiveClientBase
         cb.Done(answer);
     }
 
-    // The single desktop tool call of the reply: its id (never repeated in the turn) and the parsed arguments.
-    (string id, JsonNode? parsed) ToolCall(JsonObject reply, int calls, JsonObject tool, HashSet<string> seen)
+    // Every desktop tool call of the reply: its id (never repeated in the turn) and the parsed arguments.
+    List<(string Id, JsonNode? Parsed)> ToolCalls(JsonObject reply, int calls, JsonObject tool, HashSet<string> seen)
     {
-        var first = (reply["tool_calls"] as JsonArray)?[0] as JsonObject;
-        if (calls != 1 || !LocalServices.Truthy(first?["id"])
-            || !((first!["function"] as JsonObject)?["name"] is JsonValue fn && fn.TryGetValue<string>(out var fname)
-            && fname == (string?)tool["name"]))
-            throw new InvalidDataException("Unsupported tool request.");
-        var call = first;
-        if (!(call["id"] is JsonValue idv && idv.TryGetValue<string>(out var id))
-            || !seen.Add(id)) throw new InvalidDataException("Paused · Duplicate tool request.");
-        JsonNode? parsed;
-        // JSON.parse(call.function.arguments): strings parse as JSON, numbers and booleans as themselves, anything else is a
-        // SyntaxError.
-        var function = call["function"]!.AsObject();
-        bool present = function.TryGetPropertyValue("arguments", out var raw);
-        try
+        var list = new List<(string, JsonNode?)>();
+        for (int n = 0; n < calls; n++)
         {
-            parsed = Js.ParseValue(present, raw);
+            var call = (reply["tool_calls"] as JsonArray)?[n] as JsonObject;
+            if (!LocalServices.Truthy(call?["id"])
+                || !((call!["function"] as JsonObject)?["name"] is JsonValue fn && fn.TryGetValue<string>(out var fname)
+                && fname == (string?)tool["name"]))
+                throw new InvalidDataException("Unsupported tool request.");
+            if (!(call["id"] is JsonValue idv && idv.TryGetValue<string>(out var id))
+                || !seen.Add(id)) throw new InvalidDataException("Paused · Duplicate tool request.");
+            JsonNode? parsed;
+            // JSON.parse(call.function.arguments): strings parse as JSON, numbers and booleans as themselves, anything else is a
+            // SyntaxError.
+            var function = call["function"]!.AsObject();
+            bool present = function.TryGetPropertyValue("arguments", out var raw);
+            try
+            {
+                parsed = Js.ParseValue(present, raw);
+            }
+            catch (JsonException) { throw new InvalidDataException("Invalid tool arguments from " + Label + "."); }
+            list.Add((id, parsed));
         }
-        catch (JsonException) { throw new InvalidDataException("Invalid tool arguments from " + Label + "."); }
-        return (id, parsed);
+        return list;
     }
 
-    // Runs the steps of the call; in agent mode an invalid batch goes back to the model instead of ending the request.
-    async Task<string> RunTool(JsonNode? parsed, CancellationToken signal)
+    // Runs the steps of the call (the whole batch is validated first) and notes whether it could change the screen.
+    async Task<string> RunTool(JsonNode? parsed)
     {
-        try
-        {
-            return await Js.Await(cb.Act(StepRules.Validate(parsed is JsonObject po ? po["steps"] : null,
-                StepRules.AnyInstalled), false));
-        }
-        // Agent mode: an invalid batch is corrected by the model instead of ending the request (nothing ran).
-        catch (InvalidDataException e) when (cb.Agent
-            && !signal.IsCancellationRequested) { return Subscription.AgentInvalid(e); }
+        var steps = StepRules.Validate(parsed is JsonObject po ? po["steps"] : null, StepRules.AnyInstalled);
+        quiet = StepRules.Quiet(steps);
+        return await Js.Await(cb.Act(steps, false));
     }
     /// <summary>Cancels the turn and the pending speech and tells the bar (Cancel callback).</summary>
     public override void Interrupt() { turn?.Cancel(); Speech.Reset(); cb.Cancel(); }

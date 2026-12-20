@@ -171,6 +171,13 @@ partial class TestPilot
             try
             {
                 await Task.Delay(300);
+                Assert(!Piloto.Desktop.SecureDesktop.Active(), "secure desktop detection");
+                var zooming = await ProposeModel(new Piloto.Actions.Step("zoom", x: 100, y: 100, w: 500, h: 500));
+                await zooming;
+                Assert(Acts.Zoom == new RectangleF(100, 100, 500, 500), "zoom region " + Acts.Zoom);
+                var unzooming = await ProposeModel(new Piloto.Actions.Step("zoom"));
+                await unzooming;
+                Assert(Acts.Zoom == null, "zoom reset " + Acts.Zoom);
                 // The capsule is 500 units wide, around the same centre.
                 Assert(compact && ClientSize.Width == Capsule.Px(CapsuleWidth) && prompt.Visible && ribbon.Visible,
                     "compact " + ClientSize);
@@ -232,6 +239,11 @@ partial class TestPilot
                     await typing; await Task.Delay(150); helper.Refresh();
                     Assert(target == h, "frozen");
                     Assert(helper.MainWindowTitle == "test-piloto123" && hidden == 0 && Visible, "typing without hide " + status.Text);
+                    // A verified clipboard paste lands in the same field.
+                    var pasting = await ProposeModel(new Piloto.Actions.Step("paste", text: " colado"));
+                    Assert(plan?.action == "colar", "paste reviewed " + status.Text);
+                    await Work(true); await pasting; await Task.Delay(400); helper.Refresh();
+                    Assert(helper.MainWindowTitle == "test-piloto123 colado", "pasted " + status.Text);
                     Assert(await Guard.Point("point to Exemplo button", "auto", strict: false), "UIA map");
                     var snapshot = await new Piloto.Actions.ControlAccess(new Piloto.Desktop.WindowsControls(), 2000).Snapshot();
                     var exemplo = Piloto.Actions.Map.Build(snapshot?.Window ?? "", snapshot?.Controls ?? [], Screen.PrimaryScreen!.Bounds)
@@ -240,6 +252,40 @@ partial class TestPilot
                     Assert(plan?.action == "clicar", "button located " + status.Text);
                     await Work(true); await pressing; await Task.Delay(200); helper.Refresh();
                     Assert(helper.MainWindowTitle == "clicked" && hidden == 0, "accessibility invoke " + status.Text);
+                    // A value write through the ValuePattern: the fixture's text box drives the title.
+                    var extended = await new Piloto.Actions.ControlAccess(new Piloto.Desktop.WindowsControls(), 2000).Snapshot(extended: true);
+                    var field = Piloto.Actions.Map.Build(extended?.Window ?? "", extended?.Controls ?? [], Screen.PrimaryScreen!.Bounds, extended: true)
+                        .Single(i => i.Target.Role == "textbox" && i.Name == "Campo");
+                    var read = await new Piloto.Actions.ControlAccess(new Piloto.Desktop.WindowsControls(), 2000).Element(field);
+                    Assert(read != null && read.Name == "Campo" && read.Value.Contains("piloto123", StringComparison.Ordinal),
+                        "element read " + read?.Value);
+                    var setting = await ProposeModel(new Piloto.Actions.Step("set_value", text: "via-uia", x: field.X, y: field.Y));
+                    Assert(plan?.action == "valor", "field located " + status.Text);
+
+                    await Work(true); await setting; await Task.Delay(200); helper.Refresh();
+
+                    Assert(helper.MainWindowTitle == "test-via-uia", "value written " + status.Text);
+                    // A checkbox switched through the TogglePattern: the fixture puts its state in the title.
+                    var checkbox = Piloto.Actions.Map.Build(extended?.Window ?? "", extended?.Controls ?? [], Screen.PrimaryScreen!.Bounds)
+                        .Single(i => i.Target.Role == "checkbox");
+                    var toggling = await ProposeModel(new Piloto.Actions.Step("toggle", x: checkbox.X, y: checkbox.Y));
+                    Assert(plan?.action == "ativar", "checkbox located " + status.Text);
+                    await Work(true); await toggling; await Task.Delay(200); helper.Refresh();
+                    Assert(helper.MainWindowTitle == "check-True", "toggled " + status.Text);
+                    // A radio button chosen through the SelectionItemPattern.
+                    var choice = Piloto.Actions.Map.Build(extended?.Window ?? "", extended?.Controls ?? [], Screen.PrimaryScreen!.Bounds, extended: true)
+                        .Single(i => i.Target.Role == "radio" && i.Name == "Dois");
+                    var choosing = await ProposeModel(new Piloto.Actions.Step("toggle", x: choice.X, y: choice.Y));
+                    Assert(plan?.action == "ativar", "radio located " + status.Text);
+                    await Work(true); await choosing; await Task.Delay(200); helper.Refresh();
+                    Assert(helper.MainWindowTitle == "radio-dois", "radio chosen " + status.Text);
+                    // A slider set through the RangeValuePattern.
+                    var slider = Piloto.Actions.Map.Build(extended?.Window ?? "", extended?.Controls ?? [], Screen.PrimaryScreen!.Bounds, extended: true)
+                        .Single(i => i.Target.Role == "slider");
+                    var ranging = await ProposeModel(new Piloto.Actions.Step("set_value", text: "50", x: slider.X, y: slider.Y));
+                    Assert(plan?.action == "valor", "slider located " + status.Text);
+                    await Work(true); await ranging; await Task.Delay(200); helper.Refresh();
+                    Assert(helper.MainWindowTitle == "range-50", "slider set " + status.Text);
                     var safe = await Propose("press tab");
                     await safe;
                     Assert(plan == null && hidden == 0, "safe key without review");
@@ -264,11 +310,23 @@ partial class TestPilot
     public static void Fixture()
     {
         using var form = new Form { Text = "test-", StartPosition = FormStartPosition.CenterScreen };
-        var field = new TextBox { Dock = DockStyle.Top };
+        var field = new TextBox { Dock = DockStyle.Top, AccessibleName = "Campo" };
         field.TextChanged += (_, _) => form.Text = "test-" + field.Text;
         var button = new Button { Text = "Exemplo", Dock = DockStyle.Bottom };
         button.Click += (_, _) => form.Text = "clicked";
+        var check = new CheckBox { Text = "Marcar", Dock = DockStyle.Bottom };
+        check.CheckedChanged += (_, _) => form.Text = "check-" + check.Checked;
+        var range = new TrackBar { Dock = DockStyle.Bottom, Maximum = 100, AccessibleName = "Nível", Height = 40 };
+        range.ValueChanged += (_, _) => form.Text = "range-" + range.Value;
+        var first = new RadioButton { Text = "Um", Dock = DockStyle.Bottom };
+        var second = new RadioButton { Text = "Dois", Dock = DockStyle.Bottom };
+        first.CheckedChanged += (_, _) => { if (first.Checked) form.Text = "radio-um"; };
+        second.CheckedChanged += (_, _) => { if (second.Checked) form.Text = "radio-dois"; };
         form.Controls.Add(button);
+        form.Controls.Add(check);
+        form.Controls.Add(first);
+        form.Controls.Add(second);
+        form.Controls.Add(range);
         form.Controls.Add(field); form.Shown += (_, _) => { form.Activate(); field.Focus(); };
         Application.Run(form);
     }

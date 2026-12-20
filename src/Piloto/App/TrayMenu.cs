@@ -30,6 +30,10 @@ internal sealed class TrayMenu
         menu.Items.Add(Tr("Settings"), null, (_, _) => { w.Reveal(); w.OpenSettings(); });
         AddPointerMenu(menu);
         AddConfirmMenu(menu);
+        // The dictation shortcut (Ctrl+Alt+D), also here for when it is taken by another app.
+        var dictate = new ToolStripMenuItem(Tr("Dictate")) { ShortcutKeyDisplayString = "Ctrl+Alt+D" };
+        dictate.Click += (_, _) => w.Services.Voice.Dictate();
+        menu.Items.Add(dictate);
         w.Services.Updates.Start();
         if (w.Services.Updates.Available)
             menu.Items.Add(Tr("Check for Updates…"), null, async (_, _) => await w.Services.Updates.Check());
@@ -45,12 +49,15 @@ internal sealed class TrayMenu
         // Ctrl+Space toggles the bar; Alt+Space if taken; otherwise only the tray.
         bool control = RegisterHotKey(w.Handle, 105, 0x4002, 32);
         bool registered = control || RegisterHotKey(w.Handle, 105, 0x4001, 32);
+        // Ctrl+Alt+D dictates: the next phrase is typed into the app the user was in.
+        bool dictation = RegisterHotKey(w.Handle, 107, 0x4003, 0x44);
         ShortcutLabel = control ? "Ctrl + Space" : registered ? "Alt + Space" : Tr("Tray only");
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += w.DisplayChanged;
         w.FormClosed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= w.DisplayChanged;
             if (registered) UnregisterHotKey(w.Handle, 105);
+            if (dictation) UnregisterHotKey(w.Handle, 107);
             tray.Dispose();
             menu.Dispose();
         };

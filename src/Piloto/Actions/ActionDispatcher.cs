@@ -17,9 +17,12 @@ internal static class ActionDispatcher
     /// <summary>All handlers, in the order of the tool's action list.</summary>
     internal static readonly IReadOnlyList<StepHandler> Handlers =
     [
-        new OpenHandler(), new MoveHandler(), new ClickHandler(), new DoubleClickHandler(), new RightClickHandler(),
-        new ScrollHandler(), new PressHandler(), new TypeHandler(), new LabelHandler(), new BoxHandler(), new LineHandler(),
+        new OpenHandler(), new MoveHandler(), new ClickHandler(), new DoubleClickHandler(), new RightClickHandler(), new SetValueHandler(), new ToggleHandler(), new ReadControlHandler(), new ZoomHandler(),
+        new ScrollHandler(), new PressHandler(), new TypeHandler(), new PasteHandler(), new LabelHandler(), new BoxHandler(), new LineHandler(),
         new CopyRegionHandler(), new RecordHandler(), new WaitHandler(), new DragHandler(), new WindowHandler(), new VolumeHandler(),
+        new FetchHandler(), new ReadFileHandler(), new WriteFileHandler(), new RememberHandler(), new ForgetHandler(), new WebSearchHandler(),
+        new ClipboardHandler(), new FocusWindowHandler(), new OpenUrlHandler(), new EditFileHandler(), new FindFilesHandler(), new SearchTextHandler(), new RenderHandler(), new BrowserHandler(), new OpenPathHandler(), new DownloadHandler(), new McpHandler(),
+        new DelegateHandler(),
     ];
 
     static readonly Dictionary<string, StepHandler> byAction = Handlers.ToDictionary(h => h.Action, StringComparer.Ordinal);

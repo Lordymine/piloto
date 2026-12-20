@@ -15,12 +15,18 @@ namespace Piloto.Desktop;
 internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposable
 {
     static string Tr(string key) => PilotContext.Tr(key);
+    // No input goes to the lock screen or to a UAC prompt.
+    static void Gate()
+    {
+        if (SecureDesktop.Active())
+            throw new PausedException("Paused · The secure desktop is open (lock screen or UAC).");
+    }
 
     /// <summary>Removes the marks and their timer (the window closes).</summary>
     public void Dispose() { ClearMarks(); clearMarks.Dispose(); }
 
     // IDesktop: the Windows driver.
-    Rectangle IDesktop.Bounds => Screen.PrimaryScreen!.Bounds;
+    Rectangle IDesktop.Bounds => Monitors.All;
     string IDesktop.PointerMode => actions.PointerMode;
     bool IDesktop.Slow => PilotContext.True(actions.Context.Config["slow"]);
     Point IDesktop.Cursor() => Cursor.Position;
@@ -28,7 +34,7 @@ internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposab
     // example Task Manager: the message says so instead of a generic error.
     void IDesktop.Move(Point physical)
     {
-        if (SetCursorPos(physical.X, physical.Y)) return;
+        if (SetCursorPos(physical.X, physical.Y)) { CursorOverlay.Shared.Follow(physical); return; }
         int error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
         throw new InvalidOperationException(error == 5 || ForegroundElevated()
             ? Tr(
@@ -54,13 +60,16 @@ internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposab
     // Click: Windows clicks wherever the cursor is (alignment already checked it); down, then up.
     void IDesktop.Click(Point physical, string button, int count)
     {
+        Gate();
+        CursorOverlay.Shared.Follow(physical);
         uint down = button == "right" ? 0x08u : 0x02u;
         for (int i = 0; i < count; i++) { mouse_event(down, 0, 0, 0, 0); mouse_event(down * 2, 0, 0, 0, 0); }
     }
     // Positive dy scrolls down. The Windows wheel is positive up.
-    void IDesktop.Scroll(int dy) => mouse_event(0x800, 0, 0, unchecked((uint)-dy), 0);
+    void IDesktop.Scroll(int dy) { Gate(); mouse_event(0x800, 0, 0, unchecked((uint)-dy), 0); }
     void IDesktop.Press(string chord)
     {
+        Gate();
         // Otherwise our global stop shortcut intercepts Escape before it reaches the active app.
         bool sendEscape = Js.Trim(chord).Equals("escape", StringComparison.OrdinalIgnoreCase) && actions.EscapeRegistered;
         int token = actions.Epoch;
@@ -68,7 +77,7 @@ internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposab
         try { Native.Press(chord); }
         finally { if (sendEscape && token == actions.Epoch) actions.WatchEscape(); }
     }
-    void IDesktop.Type(string text) => Native.Type(text);
+    void IDesktop.Type(string text) { Gate(); Native.Type(text); }
     bool IDesktop.Typing() => InputGuard.Typing(GetAsyncKeyState);
     bool IDesktop.BarFocused() => GetForegroundWindow() == actions.Context.Window.Handle;
     bool IDesktop.Selecting => actions.Launcher.Selecting;
@@ -88,11 +97,16 @@ internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposab
             clearMarks.Tag = true;
             clearMarks.Tick += (_, _) => { clearMarks.Stop(); var old = marks; marks = null; old?.Dispose(); };
         }
-        marks ??= new Annotation(Screen.PrimaryScreen!.Bounds);
+        marks ??= new Annotation(Monitors.All);
         marks.Add(step);
         clearMarks.Stop(); clearMarks.Start();
     }
-    void IDesktop.Status(string text) => actions.Context.Status = text;
+    void IDesktop.Status(string text)
+    {
+        actions.Context.Status = text;
+        // The agent's own cursor shows the action while a batch runs.
+        CursorOverlay.Shared.SetStatus(text);
+    }
     // Cancelling clears the overlay immediately.
     /// <summary>Removes the marks at once.</summary>
     internal void ClearMarks() { clearMarks.Stop(); var old = marks; marks = null; old?.Dispose(); }
@@ -118,14 +132,15 @@ internal sealed class DesktopDriver(ActionService actions) : IDesktop, IDisposab
 
     // The left button, down or up, wherever the pointer is (the executor aligned it first).
     void IDesktop.Button(bool down) => mouse_event(down ? 0x02u : 0x04u, 0, 0, 0, 0);
-    // An absolute move on the primary display (MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE): apps that read pointer input
-    // (the Paint canvas) receive the stroke, which SetCursorPos alone does not guarantee.
+    // An absolute move over the whole desktop (MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK): apps
+    // that read pointer input (the Paint canvas) receive the stroke, which SetCursorPos alone does not guarantee.
     void IDesktop.Drag(Point physical)
     {
-        var screen = Screen.PrimaryScreen!.Bounds;
+        CursorOverlay.Shared.Follow(physical);
+        var screen = Monitors.All;
         uint nx = (uint)Math.Clamp((int)Math.Round((physical.X - screen.X) * 65535d / Math.Max(1, screen.Width - 1)), 0, 65535);
         uint ny = (uint)Math.Clamp((int)Math.Round((physical.Y - screen.Y) * 65535d / Math.Max(1, screen.Height - 1)), 0, 65535);
-        mouse_event(0x8001, nx, ny, 0, 0);
+        mouse_event(0xC001, nx, ny, 0, 0);
         // The absolute scale can land one pixel off: the cursor ends exactly on the point, so the takeover check holds.
         if (Cursor.Position != physical) SetCursorPos(physical.X, physical.Y);
     }

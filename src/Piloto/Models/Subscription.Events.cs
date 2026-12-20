@@ -50,13 +50,25 @@ internal sealed partial class Subscription
         if (cb.Agent) cb.Plan?.Invoke((p["arguments"] as JsonObject)?["plan"]);
         active.Pending = true;
         string result;
-        try { result = await Js.Await(cb.Act(StepRules.Validate(steps, StepRules.AnyInstalled), false)); }
-        // Agent mode: an invalid batch (a position off 0–1000, an unknown action) is corrected by the model instead of
-        // ending the request; nothing of it ran.
-        catch (InvalidDataException e) when (cb.Agent && current == active) { result = AgentInvalid(e); }
+        bool ran = true;
+        try
+        {
+            var validated = StepRules.Validate(steps, StepRules.AnyInstalled);
+            active.Quiet = StepRules.Quiet(validated);
+            result = await Js.Await(cb.Act(validated, false));
+        }
+        // Agent mode: an invalid batch (a position off 0–1000, an unknown action) is corrected by the model instead
+        // of ending the request; nothing of it ran, so the id may come again in the corrected batch.
+        catch (InvalidDataException e) when (current == active && cb.Agent)
+        {
+            active.Seen?.Remove(Js.SetKey(id));
+            result = AgentInvalid(e);
+            // Nothing ran: the model must see the call as failed, not as executed.
+            ran = false;
+        }
         catch (Exception) { if (current != active) return; throw; }
         if (current != active) return;
-        await ToolResult(active, id, result);
+        await ToolResult(active, id, result, ran);
     }
     // A batch over the limit: nothing runs and the model is asked once to send a shorter one.
     void Replan(Turn active, JsonNode id)
@@ -76,19 +88,22 @@ internal sealed partial class Subscription
     }
     // The tool result: the text (and "unchanged" when the screenshot repeats), the hint and the new screenshot, which is
     // also steered into the turn.
-    async Task ToolResult(Turn active, JsonNode id, string result)
+    async Task ToolResult(Turn active, JsonNode id, string result, bool success = true)
     {
         cb.Arm();
-        var imageUrl = await cb.Frame() ?? "";
+        // A quiet batch cannot have changed the screen: no capture and no new image to steer.
+        var imageUrl = active.Quiet ? null : await cb.Frame() ?? "";
         await Task.Yield();
         if (current != active) return;
-        var hint = cb.Observe == null ? null : await cb.Observe(imageUrl);
+        var hint = imageUrl == null || cb.Observe == null ? null : await cb.Observe(imageUrl);
         await Task.Yield();
         if (current != active) return;
-        var hash = FrameHash(imageUrl);
-        bool unchanged = hash != null && hash == active.LastFrame;
-        var text = string.Join("\n", new[] { result.Length > 0 ? result : "Executed", unchanged
-            ? "Fresh screenshot is unchanged. Refer to the last image in this turn." : null, hint
+        var hash = imageUrl == null ? null : FrameHash(imageUrl);
+        bool unchanged = imageUrl == null || hash != null && hash == active.LastFrame;
+        // With no new capture (a quiet batch) say that, instead of pretending a screenshot was compared.
+        var note = imageUrl == null ? "No new screenshot: these actions cannot change the screen."
+            : unchanged ? "Fresh screenshot is unchanged. Refer to the last image in this turn." : null;
+        var text = string.Join("\n", new[] { result.Length > 0 ? result : "Executed", note, hint
             }.Where(s => !string.IsNullOrEmpty(s)));
         var contentItems = new JsonArray(new JsonObject { ["type"] = "inputText", ["text"] = text });
         if (!unchanged) contentItems.Add(new JsonObject { ["type"] = "inputImage", ["imageUrl"] = imageUrl });
@@ -106,8 +121,8 @@ internal sealed partial class Subscription
         }
         active.Pending = false;
         Server.Send(new JsonObject { ["id"] = id.DeepClone(),
-            ["result"] = new JsonObject { ["success"] = true, ["contentItems"] = contentItems } });
-        active.LastFrame = hash;
+            ["result"] = new JsonObject { ["success"] = success, ["contentItems"] = contentItems } });
+        if (hash != null) active.LastFrame = hash;
         cb.Status("Checking…");
     }
     // turn/completed: the answer, or the error of a turn that did not complete.

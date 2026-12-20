@@ -35,6 +35,8 @@ internal sealed class RealtimeCallbacks
     internal string Preferences = "";
     /// <summary>The Realtime model; null or "" uses PILOTO_MODEL or "gpt-realtime-2.1".</summary>
     internal string? Model;
+    /// <summary>The reasoning effort ("low", "medium" or "high").</summary>
+    internal string Effort = "low";
     /// <summary>Shows a status text in the bar.</summary>
     internal Action<string> Status = _ => { };
     /// <summary>Ends the turn showing the final answer ("" when there is no capture).</summary>
@@ -43,6 +45,10 @@ internal sealed class RealtimeCallbacks
     internal Action<string> Error = _ => { };
     /// <summary>The turn was interrupted: the bar clears the working state.</summary>
     internal Action Cancel = () => { };
+    /// <summary>Plays the model's voice; null answers in text only.</summary>
+    internal Action<byte[]>? Speak;
+    /// <summary>Stops the voice playing; null with <see cref="Speak"/>.</summary>
+    internal Action? Hush;
     /// <summary>Captures the screen as an image data URL; null or "" when there is no capture.</summary>
     internal Func<Task<string?>> Frame = () => Task.FromResult<string?>(null);
     /// <summary>Runs the validated steps on the desktop and returns the result text.</summary>
@@ -109,6 +115,11 @@ internal sealed partial class RealtimeLive : LiveClientBase
     internal (string Frame, long At)? Preview;
     int? speaking;
     string? uploaded;
+    // The hash of the last frame sent in a response (to say when the screen did not change).
+    string? lastFrame;
+    // The last capture and hint of a response, reusable while the tool batches cannot change the screen.
+    string? lastUrl, lastHint;
+    bool reuseFrame;
     // this.id keeps its JSON type: "7" !== 7.
     JsonNode? id;
     // this.id is undefined until the first request (then null), and undefined again if response.id is absent.
@@ -138,9 +149,9 @@ internal sealed partial class RealtimeLive : LiveClientBase
             var session = new JsonObject
             {
                 ["type"] = "realtime",
-                ["output_modalities"] = new JsonArray("text"),
+                ["output_modalities"] = cb.Speak != null ? new JsonArray("audio", "text") : new JsonArray("text"),
                 // The reasoning field sits right after output_modalities.
-                ["reasoning"] = model is "gpt-realtime-2.1" or "gpt-realtime-2.1-mini" ? new JsonObject { ["effort"] = "low" } : null,
+                ["reasoning"] = model is "gpt-realtime-2.1" or "gpt-realtime-2.1-mini" ? new JsonObject { ["effort"] = cb.Effort } : null,
                 ["instructions"] = Instructions + "\nUser preferences: " + cb.Preferences,
                 ["tools"] = new JsonArray(DesktopCommands.DesktopTool.DeepClone()),
                 ["audio"] =
@@ -180,12 +191,15 @@ internal sealed partial class RealtimeLive : LiveClientBase
     internal RealtimeLive(string key, ChatCallbacks chat, Func<string, IReadOnlyDictionary<string, string>,
         IRealtimeSocket> socket) : this(key, new RealtimeCallbacks
     {
-        Preferences = chat.Preferences,
+        Preferences = chat.PromptContext,
         Model = chat.Model,
+        Effort = chat.Effort,
         Status = chat.Status,
         Done = chat.Done,
         Error = chat.Error,
         Cancel = chat.Cancel,
+        Speak = chat.Speak,
+        Hush = chat.Hush,
         Frame = chat.Frame,
         Act = steps => chat.Act(steps, false),
         Observe = chat.Observe,
@@ -203,6 +217,7 @@ internal sealed partial class RealtimeLive : LiveClientBase
         Generation++;
         Queue.Clear();
         StopPreview();
+        cb.Hush?.Invoke();
         Ws.Close();
     }
     /// <summary>Sends an event {type, ...data}; before opening it queues (fails with "Connection timed out." after 500).</summary>
@@ -236,12 +251,15 @@ internal sealed partial class RealtimeLive : LiveClientBase
             else Queue.RemoveAll(q => q.Type != "input_audio_buffer.append");
             Pending = false;
         }
+        cb.Hush?.Invoke();
         cb.Cancel();
     }
     /// <summary>A typed request: interrupts the current turn and sends capture, hint and text with response.create.</summary>
     public override async Task Ask(string? text)
     {
         Interrupt();
+        // A new request may follow a different screen: never reuse a capture from before it.
+        reuseFrame = false;
         rounds = 0;
         await Respond(Generation, text);
     }
@@ -249,14 +267,23 @@ internal sealed partial class RealtimeLive : LiveClientBase
     {
         cb.Arm?.Invoke();
         cb.Status("Looking…");
-        var frame = await Js.Await(cb.Frame());
+        // After a batch that cannot change the screen (fetch, files, memory…), the same capture and hint are still valid.
+        bool reuse = reuseFrame && lastUrl != null;
+        reuseFrame = false;
+        var frame = reuse ? lastUrl! : await Js.Await(cb.Frame());
         if (Closed || g != Generation) return;
         // An invalidated capture ("") never becomes an input_image; the turn ends instead of staying busy.
         if (string.IsNullOrEmpty(frame)) { Pending = false; cb.Done(""); return; }
-        var hint = cb.Observe == null ? null : await Js.Await(cb.Observe(frame!));
+        var hint = reuse ? lastHint : cb.Observe == null ? null : await Js.Await(cb.Observe(frame!));
         if (Closed || g != Generation) return;
+        lastUrl = frame; lastHint = hint;
+        // The new capture is compared with the last one sent in a response: an unchanged screen says so.
+        var hash = Subscription.FrameHash(frame);
+        var unchanged = hash != null && hash == lastFrame;
+        lastFrame = hash;
         var content = new JsonArray(new JsonObject { ["type"] = "input_image", ["image_url"] = frame });
         if (!string.IsNullOrEmpty(hint)) content.Add(new JsonObject { ["type"] = "input_text", ["text"] = hint });
+        if (unchanged) content.Add(new JsonObject { ["type"] = "input_text", ["text"] = "The screen did not change since the last image." });
         if (!string.IsNullOrEmpty(text)) content.Add(new JsonObject { ["type"] = "input_text", ["text"] = text });
         Send("conversation.item.create", new JsonObject { ["item"] =
             new JsonObject { ["type"] = "message", ["role"] = "user", ["content"] = content } });
@@ -317,6 +344,7 @@ internal sealed partial class RealtimeLive : LiveClientBase
             || seen.Contains(callId)) throw new InvalidDataException("Paused · Duplicate or missing tool ID.");
         seen.Add(callId);
         var steps = validated ?? ToolSteps(call);
+        reuseFrame = StepRules.Quiet(steps);
         try
         {
             var result = await Js.Await(cb.Act(steps));

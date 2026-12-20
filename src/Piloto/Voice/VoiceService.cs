@@ -23,6 +23,10 @@ internal sealed partial class VoiceService : PilotService
     bool approximate;
     object? clientMic;
     Audio? clientBlocks;
+    // Keeps the speaker's own sound out of the client's microphone while the Realtime voice plays.
+    readonly EchoGate echo = new();
+    // One dictated phrase typed at a time.
+    readonly SemaphoreSlim dictating = new(1, 1);
     bool restoringCloud;
     volatile int liveLevel;
 
@@ -138,6 +142,31 @@ internal sealed partial class VoiceService : PilotService
         // The voice button while listening is "stop": the whole stop(), not just the microphone.
         if (voice != null) { Actions.StopAll(); return; }
         if (!TranscriberReady) { Status = Tr("Voice needs a transcriber. Download Whisper in Settings or turn on Groq."); return; }
+        StartTranscriber();
+    }
+
+    /// <summary>The dictation microphone is on: the next phrase is typed into the app the user was in.</summary>
+    internal bool Dictating { get; private set; }
+
+    /// <summary>
+    /// The dictation shortcut: starts the transcribing microphone (the phrase is typed where the user was, not sent)
+    /// or stops it. Needs a transcriber (Whisper or the cloud).
+    /// </summary>
+    internal void Dictate()
+    {
+        if (Dictating || voice != null) { Actions.StopAll(); return; }
+        // Typing while the agent acts (or a confirmation is open) would fight it for the focus and the input.
+        if (Actions.Source != null || Actions.Approval != null) { Status = Tr("Wait for the current action to finish."); return; }
+        if (!TranscriberReady) { Status = Tr("Voice needs a transcriber. Download Whisper in Settings or turn on Groq."); return; }
+        Dictating = true;
+        Window.Reveal();
+        StartTranscriber();
+        Bar.Heard = Tr("Dictating • speak and the text is typed where you were (Ctrl+Alt+D stops)");
+    }
+
+    // The transcribing microphone (Whisper or the cloud), shared by the microphone button and dictation.
+    void StartTranscriber()
+    {
         try
         {
             VoiceInput? session = null;
@@ -164,6 +193,7 @@ internal sealed partial class VoiceService : PilotService
     /// <summary>Releases only the transcribing microphone; stop() calls it.</summary>
     internal void StopVoice()
     {
+        Dictating = false;
         var previous = voice;
         if (previous == null) return;
         voice = null; previous.Dispose(); CloudNote = ""; Bar.CloudAvailable = !Connection.ServerSpeech; Bar.MicrophoneChoosable = true;
@@ -210,6 +240,21 @@ internal sealed partial class VoiceService : PilotService
     public async void OnSpeech(string phrase, int review)
     {
         if (Window.SettingsOpen) return;
+        // Dictation: each phrase is typed into the app in front (the bar stays listening until Ctrl+Alt+D or Esc),
+        // never sent as a request.
+        if (Dictating)
+        {
+            var dictated = Dictation.Punctuate(phrase);
+            if (dictated.Length > 0)
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                // Phrases are typed one after the other, never interleaved (each phrase is a chunked input).
+                await dictating.WaitAsync(limit.Token);
+                try { await Actions.Dictate(dictated, limit.Token); }
+                finally { dictating.Release(); }
+            }
+            return;
+        }
         // A clip answers only the review it was captured in; during a review only confirm and cancel count.
         if (review != Actions.ReviewToken) return;
         var match = trigger.Match(phrase);
@@ -320,8 +365,12 @@ internal sealed partial class VoiceService : PilotService
         if (ActionService.ReviewOpen(generation) || generation != Actions.ReviewToken) return null;
         return () =>
         {
-            if (ReferenceEquals(clientMic, recorder) && client == Connection.Client && Actions.Approval == null
-                && generation == Actions.ReviewToken) client.Audio(Conversation.GeminiVoiceBlock(block));
+            if (!ReferenceEquals(clientMic, recorder) || client != Connection.Client || Actions.Approval != null
+                || generation != Actions.ReviewToken) return;
+            // Half duplex while the voice plays: a quiet block becomes silence, so the model does not hear itself.
+            echo.Headset = Conversation.LiveHeadset;
+            var heard = echo.Admit(block, Connection.SpeakerPlaying) ? block : new byte[block.Length];
+            client.Audio(Conversation.GeminiVoiceBlock(heard));
         };
     }
 

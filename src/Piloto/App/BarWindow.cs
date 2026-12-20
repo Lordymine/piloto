@@ -210,6 +210,7 @@ internal partial class BarWindow : Form, IPilotWindow
     bool IPilotWindow.SettingsOpen => settingsWindow != null;
     void IPilotWindow.OpenSettings(bool reconnect) => OpenSettings(reconnect);
     Visibility IPilotWindow.BarVisibility => BarVisibility;
+    void IPilotWindow.Reveal() => Reveal();
     void IPilotWindow.HideBar() => Hide();
     void IPilotWindow.MarkDone() => Capsule.MarkDone();
     void IPilotWindow.KeepTicking() => timer.Start();
@@ -276,11 +277,13 @@ internal partial class BarWindow : Form, IPilotWindow
         Activate(); if (Capsule.compact) Widgets.Prompt.Focus(); else input.Focus();
     }
     /// <summary>
-    /// Handles the registered global shortcuts: 106 (Ctrl+Shift+Space) shows the bar and toggles the live conversation; 105
-    /// (Ctrl or Alt+Space) stops everything and hides when the bar or Settings is in front, otherwise shows the bar.
+    /// Handles the registered global shortcuts: 107 (Ctrl+Alt+D) starts or stops dictation; 106 (Ctrl+Shift+Space) shows the
+    /// bar and toggles the live conversation; 105 (Ctrl or Alt+Space) stops everything and hides when the bar or Settings is in
+    /// front, otherwise shows the bar.
     /// </summary>
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x312 && m.WParam == 107) { Voice.Dictate(); return; }
         if (m.Msg == 0x312 && m.WParam == 106) { Reveal(); Conversation.ToggleConversation(); return; }
         if (m.Msg == 0x312 && m.WParam == 105)
         {

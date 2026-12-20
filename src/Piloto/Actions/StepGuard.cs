@@ -2,7 +2,11 @@ using System.Diagnostics;
 namespace Piloto.Actions;
 
 /// <summary>Reading of the active window's controls: window title and controls (name, role, rectangle) from UIA.</summary>
-internal sealed record Snapshot(string Window, Map.Entry[] Controls);
+internal sealed record Snapshot(string Window, Map.Entry[] Controls, string Focused = "", string Selected = "",
+    string Document = "", string Field = "");
+
+/// <summary>A control read: role, name, value and text (each bounded), never a password box.</summary>
+internal sealed record ElementInfo(string Role, string Name, string Value, string Text);
 
 /// <summary>
 /// Platform adapter: snapshot of the active window, identity check of a control and native activation.
@@ -18,6 +22,12 @@ internal interface IControlAdapter
     Task<bool> Matches(Map.Item target, CancellationToken ct);
     /// <summary>Activates the control through accessibility (no pointer); <c>check</c> is called to keep the takeover check.</summary>
     Task<bool> Press(Map.Item target, Func<Task> check, CancellationToken ct);
+    /// <summary>The role, name, value and text of the target control; null when it could not be read.</summary>
+    Task<ElementInfo?> Element(Map.Item target, CancellationToken ct) => Task.FromResult<ElementInfo?>(null);
+    /// <summary>Toggles the target control through accessibility (checkbox, switch, radio); false when it could not be confirmed.</summary>
+    Task<bool> Toggle(Map.Item target, Func<Task> check, CancellationToken ct) => Task.FromResult(false);
+    /// <summary>Writes <paramref name="text"/> into the target field through accessibility; false when it could not be written.</summary>
+    Task<bool> SetValue(Map.Item target, string text, CancellationToken ct) => Task.FromResult(false);
     /// <summary>Releases the adapter's resources (called when the access is closed).</summary>
     void Close() { }
 }
@@ -44,6 +54,7 @@ internal sealed class ControlAccess(IControlAdapter? adapter, int? limit = null)
     }
     async Task<T?> Run<T>(string method, Func<IControlAdapter, CancellationToken, Task<T>> call)
     {
+
         if (adapter == null || (pending != null && method != "snapshot")) return default;
         pending?.Cancel();
         var controller = pending = new CancellationTokenSource();
@@ -63,6 +74,12 @@ internal sealed class ControlAccess(IControlAdapter? adapter, int? limit = null)
     public Task<bool> Matches(Map.Item target) => Run("matches", (a, ct) => a.Matches(target, ct));
     /// <summary>Native activation of the target; false when it could not be confirmed (the caller never repeats the click).</summary>
     public Task<bool> Press(Map.Item target, Func<Task> check) => Run("press", (a, ct) => a.Press(target, check, ct));
+    /// <summary>The read of the target control (role, name, value, text); null on failure.</summary>
+    public Task<ElementInfo?> Element(Map.Item target) => Run("read", (a, ct) => a.Element(target, ct));
+    /// <summary>Native toggle of the target; false when it could not be confirmed (the caller never repeats it).</summary>
+    public Task<bool> Toggle(Map.Item target, Func<Task> check) => Run("toggle", (a, ct) => a.Toggle(target, check, ct));
+    /// <summary>Native value write into the target; false when it could not be confirmed (the caller never repeats it).</summary>
+    public Task<bool> SetValue(Map.Item target, string text) => Run("set_value", (a, ct) => a.SetValue(target, text, ct));
 }
 
 /// <summary>Agent pause: the message ("Paused · …") goes to the bar and the plan stops without running the step.</summary>
@@ -73,7 +90,7 @@ internal sealed record Approval(Step Step, Map.Item? Item, object Frame, Cancell
 /// Result of <c>BeforeStep</c>: <c>Pressed</c> = the button was already activated through accessibility (the handler does not click);
 /// <c>Frame</c> and <c>Target</c> = reference for the <c>Recheck</c> check right before the input.
 /// </summary>
-internal sealed record Before(bool Pressed = false, object? Frame = null, Map.Item? Target = null);
+internal sealed record Before(bool Pressed = false, object? Frame = null, Map.Item? Target = null, Step? Resolved = null);
 
 /// <summary>
 /// Guard of each model step: before, checks the target, asks for confirmation when the action
@@ -122,7 +139,7 @@ internal sealed class StepGuard : IDisposable
         throw new PausedException("Paused · The target changed. Ask again.");
     }
 
-    sealed class Observation(object? frame) { public object? Frame = frame; public Task<List<Map.Item>>? Map; }
+    sealed class Observation(object? frame) { public object? Frame = frame; public Task<List<Map.Item>>? Map; public string Text = ""; }
 
     readonly ControlAccess access;
     readonly Func<Rectangle?> bounds;
@@ -172,11 +189,14 @@ internal sealed class StepGuard : IDisposable
         access.Dispose();
     }
 
-    async Task<List<Map.Item>> ReadMap(bool extended = false)
+    async Task<List<Map.Item>> ReadMap(bool extended = false, Observation? into = null)
     {
         if (bounds() is not Rectangle area) return [];
         var snapshot = await access.Snapshot(extended);
-        return snapshot == null ? [] : Map.Build(snapshot.Window, snapshot.Controls, area, extended);
+        if (snapshot == null) return [];
+        // The readable text of the window goes with the observation it was read for (agent mode).
+        if (into != null) into.Text = Map.WindowText(snapshot);
+        return Map.Build(snapshot.Window, snapshot.Controls, area, extended);
     }
 
     /// <summary>"Point to X": finds the control by name (<c>Map.PointTarget</c> grammar) and shows the mark; false if not found.</summary>
@@ -200,10 +220,13 @@ internal sealed class StepGuard : IDisposable
     internal async Task<string> Observe(object? frame, bool share = false, bool extended = false)
     {
         if (frame == null) { observation = null; access.Close(); return ""; }
-        var current = observation = new Observation(frame) { Map = ReadMap(extended) };
+        var current = observation = new Observation(frame);
+        current.Map = ReadMap(extended, current);
         if (!share) return "";
         var controls = await current.Map;
-        return observation != current ? "" : extended ? Map.Hints(Map.Distinct(controls), Map.AgentHintLimit) : Map.Hints(controls);
+        return observation != current ? "" : extended
+            ? Map.Hints(Map.Distinct(controls), Map.AgentHintLimit) + current.Text
+            : Map.Hints(controls);
     }
 
     /// <summary>Frame read by <c>After</c> less than 180 ms ago (avoids another capture); null if there is none or it is old.</summary>
@@ -229,7 +252,24 @@ internal sealed class StepGuard : IDisposable
         var handler = Handler(step);
         bool click = handler?.HasScreenTarget == true;
         Map.Item? item = null;
-        if (click && step.x != null && current != null) item = Map.Hit(await (current.Map ??= ReadMap()), step.x.Value, step.y!.Value);
+        // An element index of the hints replaces the position: the same numbered list both sides read. The index is
+        // resolved against this observation's map, the one the hints came from.
+        if (step.element is int index)
+        {
+            if (current == null) throw new PausedException("Paused · Waiting for a new screen.");
+            var listed = Map.Indexed(await (current.Map ??= ReadMap()), Map.AgentHintLimit);
+            if (index > listed.Count) throw new PausedException("Paused · That element is gone. Look again.");
+            item = listed[index - 1];
+            step = step with { x = item.X, y = item.Y };
+        }
+        // A value write or an activation targets a field or a choice, which only the agent's extended map carries.
+        else if (click && step.x != null && current != null)
+        {
+            var action = handler?.Action;
+            item = action == "set_value" ? Map.FieldHit(await ReadMap(true), step.x.Value, step.y!.Value)
+                : action == "toggle" ? Map.ActivateHit(await ReadMap(true), step.x.Value, step.y!.Value)
+                : Map.Hit(await (current.Map ??= ReadMap()), step.x.Value, step.y!.Value);
+        }
         signal.ThrowIfCancellationRequested();
         if (handler?.Mutates == true && !handler.Untargeted(step))
         {
@@ -257,11 +297,11 @@ internal sealed class StepGuard : IDisposable
         // This also protects unlabelled controls and apps with no accessibility API.
         var now = await Read();
         signal.ThrowIfCancellationRequested();
-        if (!patchMatches(frame!, now, step)) Stale();
+        if (Handler(step)?.ChecksFrame != false && !patchMatches(frame!, now, step)) Stale();
         await check(false);
-        if (item == null) return new Before(Frame: frame);
+        if (item == null) return new Before(Frame: frame, Resolved: step);
         if (CenterButton(step, item)) return await PressNatively(item, check, signal);
-        return new Before(Frame: frame, Target: item);
+        return new Before(Frame: frame, Target: item, Resolved: step);
     }
 
     // The centred button of a click is activated through accessibility instead of the pointer.
@@ -289,15 +329,54 @@ internal sealed class StepGuard : IDisposable
         return new Before(Pressed: true);
     }
 
+    /// <summary>
+    /// Writes text into the field identified by the step's target (ValuePattern, or RangeValuePattern for a slider,
+    /// through the helper). The helper compares the control again before writing; a failure pauses and the text is
+    /// never retyped.
+    /// </summary>
+    /// <summary>
+    /// The value of the focused field (agent mode read), or null when there is none: used to check a typing step.
+    /// </summary>
+    internal async Task<string?> FocusedValue()
+    {
+        var snapshot = await access.Snapshot(true);
+        return snapshot == null || snapshot.Field.Length == 0 ? null : snapshot.Field;
+    }
+
+    /// <summary>The role, name, value and text of the step's target control, or null.</summary>
+    internal async Task<ElementInfo?> Element(Before before) => before.Target == null ? null : await access.Element(before.Target);
+
+    /// <summary>
+    /// Activates the control identified by the step's target (check, choice or expansion) through the helper, which
+    /// compares the control again before acting. A failure pauses and the activation is never repeated.
+    /// </summary>
+    internal async Task Toggle(Before before)
+    {
+        if (before.Target == null) throw new PausedException("Paused · No control under the point.");
+        if (!await access.Toggle(before.Target, () => Task.CompletedTask))
+            throw new PausedException("Paused · Couldn’t toggle this control. Nothing was sent.");
+        Signal.ThrowIfCancellationRequested();
+    }
+
+    internal async Task SetValue(Before before, string text)
+    {
+
+        if (before.Target == null) throw new PausedException("Paused · No field under the point.");
+        if (!await access.SetValue(before.Target, text)) throw new PausedException("Paused · Couldn’t set this field. Nothing was written.");
+        Signal.ThrowIfCancellationRequested();
+    }
+
     /// <summary>Check right before the input: the target and the crop still match <c>BeforeStep</c>, or it pauses.</summary>
     internal async Task Recheck(Before before, Step step)
     {
         var signal = Signal;
+        // The step as it runs: an element index became the control's center in BeforeStep.
+        step = before.Resolved ?? step;
         if (before.Target != null && !await access.Matches(before.Target)) Stale();
         signal.ThrowIfCancellationRequested();
         var now = await Read();
         signal.ThrowIfCancellationRequested();
-        if (!patchMatches(before.Frame!, now, step)) Stale();
+        if (Handler(step)?.ChecksFrame != false && !patchMatches(before.Frame!, now, step)) Stale();
     }
 
     /// <summary>

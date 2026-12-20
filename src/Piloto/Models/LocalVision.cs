@@ -245,7 +245,7 @@ internal sealed class LocalVision : LiveClientBase
         ["content"] = RealtimeLive.Instructions + (cb.Agent ? " " + cb.AgentPrompt : "")
             + " Reply with JSON only, {\"answer\":\"short final answer\",\"steps\":[]} or " +
             "{\"answer\":\"\",\"steps\":[{\"action\":\"scroll\",\"dy\":600}]}. " +
-            (studio ? "Follow this schema: " + Js.Stringify(Format(cb.Agent)) : "") + " Preferences: " + cb.Preferences,
+            (studio ? "Follow this schema: " + Js.Stringify(Format(cb.Agent)) : "") + " Preferences: " + cb.PromptContext,
     };
 
     // The start of a round: the model is still there, then the screenshot (a data URL of an image) and the hint; null

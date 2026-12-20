@@ -101,6 +101,65 @@ internal sealed class CloudMeasureMode : TestMode
 }
 
 /// <summary>
+/// <c>--capture-test</c> (tool): captures the desktop with the CPU path and with Windows Graphics Capture,
+/// compares their sizes, saves both in obj/ and reports the time and a rough pixel difference of each.
+/// Exit code 1 when the GPU capture fails or the sizes differ.
+/// </summary>
+internal sealed class CaptureTestMode : TestMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--capture-test";
+    /// <inheritdoc/>
+    protected override void Execute()
+    {
+        var all = Piloto.Desktop.Monitors.All;
+        var cpuClock = System.Diagnostics.Stopwatch.StartNew();
+        using var cpu = Piloto.Desktop.Capture.Screen(cursor: false);
+        cpuClock.Stop();
+        var gpuClock = System.Diagnostics.Stopwatch.StartNew();
+        using var gpu = Piloto.Desktop.GraphicsCapture.Screen();
+        gpuClock.Stop();
+        Console.WriteLine($"desktop {all.Width}x{all.Height} • CPU {cpu.Width}x{cpu.Height} {cpuClock.ElapsedMilliseconds} ms");
+        if (gpu == null)
+        {
+            Console.WriteLine("GPU capture unavailable • " + Piloto.Desktop.GraphicsCapture.LastError);
+            Environment.ExitCode = 1;
+            return;
+        }
+        Console.WriteLine($"GPU {gpu.Width}x{gpu.Height} {gpuClock.ElapsedMilliseconds} ms");
+        Directory.CreateDirectory("obj");
+        cpu.Save(System.IO.Path.Combine("obj", "capture-cpu.png"));
+        gpu.Save(System.IO.Path.Combine("obj", "capture-gpu.png"));
+        if (cpu.Width != gpu.Width || cpu.Height != gpu.Height)
+        {
+            Console.WriteLine("the sizes differ");
+            Environment.ExitCode = 1;
+            return;
+        }
+        long sum = 0;
+        int count = 0;
+        for (int y = 0; y < cpu.Height; y += 25)
+            for (int x = 0; x < cpu.Width; x += 25)
+            {
+                var a = cpu.GetPixel(x, y);
+                var b = gpu.GetPixel(x, y);
+                sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                count += 3;
+            }
+        Console.WriteLine($"mean channel difference: {(double)sum / count:0.0} (samples {count})");
+        var more = new List<long>();
+        for (int i = 0; i < 3; i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            using var shot = Piloto.Desktop.GraphicsCapture.Screen();
+            clock.Stop();
+            more.Add(clock.ElapsedMilliseconds);
+        }
+        Console.WriteLine("GPU next captures: " + string.Join(", ", more) + " ms");
+    }
+}
+
+/// <summary>
 /// <c>--gemini-test file.wav…</c> (tool): one real request per file to Gemini transcription with GEMINI_API_KEY (never
 /// printed); prints only text and time. Exit code 2 without a key, 1 if any file fails.
 /// </summary>

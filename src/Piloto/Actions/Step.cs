@@ -18,7 +18,8 @@ namespace Piloto.Actions;
 /// </summary>
 internal sealed record Step(string action, string? text = null, double? x = null, double? y = null,
     double? w = null, double? h = null, int? dy = null, int? seconds = null, double? x2 = null, double? y2 = null,
-    double[][]? path = null, string? target = null, int? level = null, int? change = null, bool? mute = null);
+    double[][]? path = null, string? target = null, int? level = null, int? change = null, bool? mute = null,
+    int? element = null);
 // volume carries target (master or an app name), level 0–100, change ±1–100 and mute.
 
 /// <summary>
@@ -60,6 +61,8 @@ internal static class StepRules
             if (s.change != null) o["change"] =
                 System.Text.Json.Nodes.JsonNode.Parse(s.change.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (s.mute != null) o["mute"] = s.mute.Value;
+            if (s.element != null) o["element"] = System.Text.Json.Nodes.JsonNode.Parse(
+                s.element.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             list.Add(o);
         }
         return list;
@@ -69,6 +72,10 @@ internal static class StepRules
     // The tool's actions: one StepHandler each, registered in ActionDispatcher (which keeps this order).
     /// <summary>Names of the accepted actions, in the <c>ActionDispatcher</c> registration order (one <c>StepHandler</c> each).</summary>
     internal static string[] Actions => ActionDispatcher.Actions;
+    // The actions that cannot change what is on screen.
+    static readonly string[] QuietActions = ["fetch", "read_file", "write_file", "remember", "web_search", "clipboard"];
+    /// <summary>Whether every step of a batch leaves the screen as it was: the next round may reuse the capture.</summary>
+    internal static bool Quiet(IEnumerable<Step> steps) => steps.All(s => QuietActions.Contains(s.action));
     // drag and window are accepted by every client, but only the agent tool and prompt describe them (the base tool and
     // prompt stay unchanged).
     /// <summary>Maximum number of intermediate points in a <c>drag</c>'s <c>path</c>.</summary>
@@ -354,10 +361,15 @@ internal static class StepRules
             "click" => s.x == null ? new Plan("ponteiro", "Clique", 0, 0) : new Plan("clicar", "Clique", X(), Y()),
             "double_click" => new Plan("duplo", "Clique duplo", X(), Y()),
             "right_click" => new Plan("direito", "Clique direito", X(), Y()),
+            "set_value" => new Plan("valor", s.text ?? "", X(), Y()),
+            "toggle" => new Plan("ativar", "", X(), Y()),
+            "read_control" => new Plan("ler", "", X(), Y()),
+            "zoom" => new Plan("aproximar", "", X(), Y(), W(), H()),
             "move" => new Plan("mover", s.text ?? "", X(), Y()),
             "scroll" => new Plan("rolar", s.text ?? "", 0, -(s.dy ?? 0)),
             "press" => new Plan("tecla", s.text!, 0, 0),
             "type" => new Plan("digitar", s.text!, 0, 0),
+            "paste" => new Plan("colar", s.text!, 0, 0),
             "open" => new Plan("abrir", DesktopCommands.ResolveProgram(s.text!, null, lenient: true), 0, 0),
             "label" => new Plan("legenda", s.text ?? "", X(), Y()),
             "box" => new Plan("caixa", s.text ?? "", X(), Y(), W(), H()),

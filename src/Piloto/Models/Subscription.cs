@@ -29,6 +29,8 @@ internal sealed partial class Subscription : LiveClientBase
         public int Rounds;
         public string? LastFrame = lastFrame;
         public bool Pending, Replanned;
+        // The last batch could not change the screen: the tool result reuses the turn's image.
+        public bool Quiet;
         public HashSet<string>? Seen;
     }
     readonly ChatCallbacks cb;
@@ -123,19 +125,43 @@ internal sealed partial class Subscription : LiveClientBase
         if (Tier != null) Speech.PauseBlocks = 13;
         cb.Selected?.Invoke(model.Id);
         var tool = cb.Tool;
+        // The kept thread is resumed only for the same model; a refused resume (a thread the server no longer has)
+        // starts a new one instead of failing the request.
+        var kept = cb.PersistentThread ? cb.LoadThread?.Invoke() : null;
+        // A thread of another app version keeps that version's tools: it is dropped, not resumed.
+        if (kept is { } old && old.Version != Piloto.Infrastructure.AppVersion.Current) { cb.SaveThread?.Invoke(null); kept = null; }
+        if (kept is { } saved && saved.Model == model.Id)
+        {
+            try
+            {
+                await Server.Request("thread/resume", new JsonObject
+                {
+                    ["threadId"] = saved.Id,
+                    ["model"] = model.Id,
+                    ["modelProvider"] = "openai",
+                    ["cwd"] = Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
+                    ["sandbox"] = "read-only",
+                    ["approvalPolicy"] = "never",
+                    ["baseInstructions"] = BaseInstructions(),
+                    ["developerInstructions"] = cb.PromptContext.Length > 0 ? cb.PromptContext : null,
+                });
+                ThreadId = saved.Id;
+            }
+            catch (Exception) { cb.SaveThread?.Invoke(null); }
+        }
+        if (ThreadId != null) return;
         var result = await Server.Request("thread/start", new JsonObject
         {
             ["model"] = model.Id,
             ["modelProvider"] = "openai",
-            ["ephemeral"] = true,
+            // A kept thread must outlive this client, or there would be nothing to resume later.
+            ["ephemeral"] = !cb.PersistentThread,
             ["cwd"] = Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
             ["sandbox"] = "read-only",
             ["approvalPolicy"] = "never",
             ["environments"] = new JsonArray(),
-            ["baseInstructions"] = RealtimeLive.Instructions
-                + " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio " +
-                "are user requests." + (cb.Agent ? " " + cb.AgentPrompt : ""),
-            ["developerInstructions"] = cb.Preferences.Length > 0 ? cb.Preferences : null,
+            ["baseInstructions"] = BaseInstructions(),
+            ["developerInstructions"] = cb.PromptContext.Length > 0 ? cb.PromptContext : null,
             ["dynamicTools"] = new JsonArray(new JsonObject
             {
                 ["type"] = "function",
@@ -146,7 +172,13 @@ internal sealed partial class Subscription : LiveClientBase
         });
         ThreadId = Str(((result as JsonObject)?["thread"] as JsonObject)?["id"])
             ?? throw new InvalidDataException("Cannot read properties of undefined (reading 'id')");
+        if (cb.PersistentThread) cb.SaveThread?.Invoke(new KeptThread(model.Id, ThreadId, Piloto.Infrastructure.AppVersion.Current));
     }
+
+    // The system instructions of the thread (the desktop function is its only tool).
+    string BaseInstructions() => RealtimeLive.Instructions
+        + " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio " +
+        "are user requests." + (cb.Agent ? " " + cb.AgentPrompt : "");
     bool builtIn;
     static long serverMissingUntil;
     /// <summary>The result returned to the model, in agent mode, when a batch of steps is invalid and nothing ran.</summary>
@@ -282,7 +314,7 @@ internal sealed partial class Subscription : LiveClientBase
         input.Add(audio != null
             ? new JsonObject { ["type"] = "audio", ["url"] = audio }
             : new JsonObject { ["type"] = "text", ["text"] = text, ["text_elements"] = new JsonArray() });
-        var start = new JsonObject { ["threadId"] = ThreadId, ["input"] = input, ["effort"] = "low" };
+        var start = new JsonObject { ["threadId"] = ThreadId, ["input"] = input, ["effort"] = cb.Effort };
         if (Tier != null) start["serviceTierForTurn"] = Tier;
         return start;
     }

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Piloto.Desktop;
 
 /// <summary>
-/// Capture of the primary screen and preparation of the images for the models (at most 1440 px on the longest side, JPEG at quality 78).
+/// Capture of the whole desktop and preparation of the images for the models (at most 1440 px on the longest side, JPEG at quality 78).
 /// </summary>
 /// <remarks>Everything stays in memory: nothing here writes to disk.</remarks>
 internal static class Capture
@@ -24,6 +24,9 @@ internal static class Capture
                 : ((int)Math.Floor(width * (double)MaxSide / height + .5), MaxSide);
             scaled = new Bitmap(width, height);
             using var g = Graphics.FromImage(scaled);
+            // An opaque screenshot is copied, not blended, and the interpolation keeps its quality.
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.CompositingQuality = CompositingQuality.HighSpeed;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(frame, 0, 0, width, height);
         }
@@ -45,6 +48,9 @@ internal static class Capture
             : ((int)Math.Floor(frame.Width * (double)MaxSide / frame.Height + .5), MaxSide);
         var scaled = new Bitmap(width, height);
         using var g = Graphics.FromImage(scaled);
+        // An opaque screenshot is copied, not blended, and the interpolation keeps its quality.
+        g.CompositingMode = CompositingMode.SourceCopy;
+        g.CompositingQuality = CompositingQuality.HighSpeed;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.DrawImage(frame, 0, 0, width, height);
         return scaled;
@@ -52,12 +58,18 @@ internal static class Capture
     /// <summary>The frame as a JPEG data URL (data:image/jpeg;base64,…), the format the clients send to the providers.</summary>
     internal static string JpegDataUrl(Bitmap frame) => "data:image/jpeg;base64," + Convert.ToBase64String(Jpeg(frame));
     /// <summary>
-    /// The primary screen at full size (physical px), with the pointer drawn when cursor is true. The
-    /// caller owns the bitmap.
+    /// The whole desktop (every monitor) at full size (physical px), with the pointer drawn when cursor is true.
+    /// The caller owns the bitmap.
     /// </summary>
     internal static Bitmap Screen(bool cursor = true)
     {
-        var rect = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        // The GPU path first (Windows Graphics Capture); the CPU copy below when it is unavailable.
+        if (GraphicsCapture.Screen() is { } captured)
+        {
+            if (cursor) DrawPointer(captured);
+            return captured;
+        }
+        var rect = Monitors.All;
         var bmp = new Bitmap(rect.Width, rect.Height);
         try
         {
@@ -68,10 +80,10 @@ internal static class Capture
         }
         catch { bmp.Dispose(); throw; }
     }
-    /// <summary>Draws the current pointer on a capture of the primary screen (user32 GetCursorInfo and DrawIconEx).</summary>
+    /// <summary>Draws the current pointer on a capture of the whole desktop (user32 GetCursorInfo and DrawIconEx).</summary>
     internal static void DrawPointer(Bitmap bmp)
     {
-        var rect = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        var rect = Monitors.All;
         var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
         if (!GetCursorInfo(ref info) || (info.Flags & 1) == 0 || !GetIconInfo(info.Cursor, out var icon)) return;
         if (icon.Mask != 0) DeleteObject(icon.Mask);

@@ -16,10 +16,10 @@ static class Program
     [
         new ModelsMode(), new VisionProbeMode(), new VoiceTestMode(), new SubscriptionTestMode(), new CodexAccountMode(),
         new CloudMeasureMode(), new GeminiTestMode(), new OverlayTestMode(),
-        new AppsMode(), new ChromeMode(), new RealtimeTestMode(), new LiveTestMode(), new AgentTestMode(),
+        new AppsMode(), new ChromeMode(), new BrowserMode(), new McpLiveMode(), new RealtimeTestMode(), new LiveTestMode(), new AgentTestMode(),
         new PaintDragMode(), new WindowTestMode(), new HintsTestMode(), new AgentRunMode(), new LiveRunMode(),
         new ThemeTestMode(), new CloseTestMode(), new PickerTestMode(), new AskTestMode(), new VoiceAppMode(),
-        new SettingsTestMode(), new SettingsNavMode(), new VoiceChoiceMode(), new RegressionMode(), new UiAuditMode(), new RecordTestMode(),
+        new DelegateTestMode(), new CursorTestMode(), new SettingsTestMode(), new CaptureTestMode(), new SettingsNavMode(), new DictateMode(), new VoiceChoiceMode(), new RegressionMode(), new UiAuditMode(), new RecordTestMode(),
         new GuideTestMode(), new ReviewTestMode(), new BarTestMode(), new TrayTestMode(), new DesktopMode(), new UiMode(),
         new MockMode(), new CheckMode(), new WakeMode(),
     ];

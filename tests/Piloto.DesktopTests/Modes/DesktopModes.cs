@@ -178,3 +178,169 @@ internal sealed class DesktopMode : BarMode
     /// <inheritdoc/>
     protected override void Start(TestPilot ui) => ui.TestDesktop();
 }
+
+/// <summary>
+/// <c>--browser-live</c>: the hidden browser page kept between calls, against the real Chrome/Edge and the network:
+/// opens example.com, then reuses the page for a script, a default read and a same-page navigation, and finally closes
+/// it (a call without a url then fails). Requires Chrome or Edge installed and network access.
+/// </summary>
+internal sealed class BrowserMode : TestMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--browser-live";
+    /// <inheritdoc/>
+    protected override void Execute()
+    {
+        var exe = Piloto.Actions.Handlers.RenderHandler.Browser()
+            ?? throw new InvalidOperationException("No Chrome or Edge found.");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var ct = limit.Token;
+        var first = Piloto.Desktop.HeadlessBrowser.Run(exe, "https://example.com", null, ct).GetAwaiter().GetResult();
+        Check(first.Contains("example.com"), "first read: " + first);
+        var reused = Piloto.Desktop.HeadlessBrowser.Run(exe, null, "location.href + '|' + document.readyState", ct).GetAwaiter().GetResult();
+        Check(reused.StartsWith("https://example.com/|", StringComparison.Ordinal) && reused.EndsWith("|complete", StringComparison.Ordinal), "reused page: " + reused);
+        var title = Piloto.Desktop.HeadlessBrowser.Run(exe, null, "document.title", ct).GetAwaiter().GetResult();
+        Check(title.Length > 0, "reused page title: " + title);
+        try
+        {
+            Piloto.Desktop.HeadlessBrowser.Run(exe, null, "throw new Error('boom')", ct).GetAwaiter().GetResult();
+            Check(false, "a failing script must throw");
+        }
+        catch (Exception e) { Check(e.Message.Contains("boom"), "script error: " + e.Message); }
+        var afterError = Piloto.Desktop.HeadlessBrowser.Run(exe, null, "document.title", ct).GetAwaiter().GetResult();
+        Check(afterError.Length > 0, "the page survives a script error");
+        var same = Piloto.Desktop.HeadlessBrowser.Run(exe, "https://example.com/#top", "location.href", ct).GetAwaiter().GetResult();
+        Check(same.EndsWith("#top", StringComparison.Ordinal), "same-page navigation: " + same);
+        var other = Piloto.Desktop.HeadlessBrowser.Run(exe, "https://example.org", "location.host", ct).GetAwaiter().GetResult();
+        Check(other == "example.org", "other page: " + other);
+        Piloto.Desktop.HeadlessBrowser.Close();
+        try
+        {
+            Piloto.Desktop.HeadlessBrowser.Run(exe, null, "1", ct).GetAwaiter().GetResult();
+            Check(false, "a closed page must not run");
+        }
+        catch (InvalidDataException) { }
+        // The idle timer closes an unused page (1 s here; its tick is every 15 s).
+        Piloto.Desktop.HeadlessBrowser.IdleSeconds = 1;
+        var idle = Piloto.Desktop.HeadlessBrowser.Run(exe, "https://example.com", null, ct).GetAwaiter().GetResult();
+        Check(idle.Contains("example.com"), "idle page: " + idle);
+        Thread.Sleep(TimeSpan.FromSeconds(17));
+        try
+        {
+            Piloto.Desktop.HeadlessBrowser.Run(exe, null, "1", ct).GetAwaiter().GetResult();
+            Check(false, "the idle page must close");
+        }
+        catch (InvalidDataException) { }
+        Piloto.Desktop.HeadlessBrowser.IdleSeconds = 120;
+        Piloto.Desktop.HeadlessBrowser.Close();
+        Console.WriteLine("browser live OK");
+    }
+    static void Check(bool ok, string what)
+    {
+        if (ok) return;
+        Environment.ExitCode = 1;
+        throw new InvalidOperationException("browser live FAILED: " + what);
+    }
+}
+
+/// <summary>
+/// <c>--mcp-live</c>: the MCP path end to end against a real process: a PowerShell script plays the server (initialize,
+/// tools/list, tools/call), configured in a temporary mcp.json; the same server is reused within the action and ended
+/// when it is disposed. Requires Windows PowerShell and nothing else.
+/// </summary>
+internal sealed class McpLiveMode : TestMode
+{
+    /// <inheritdoc/>
+    internal override string Flag => "--mcp-live";
+    /// <inheritdoc/>
+    protected override void Execute()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "piloto-mcp-live-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var script = System.IO.Path.Combine(dir, "server.ps1");
+            File.WriteAllText(script, ServerScript);
+            var config = System.IO.Path.Combine(dir, "mcp.json");
+            File.WriteAllText(config, new System.Text.Json.Nodes.JsonObject
+            {
+                ["servers"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["name"] = "fake",
+                    ["command"] = "powershell.exe",
+                    ["args"] = new System.Text.Json.Nodes.JsonArray("-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                        "Bypass", "-File", script),
+                    // The configured environment and folder reach the server process.
+                    ["env"] = new System.Text.Json.Nodes.JsonObject { ["PILOTO_MCP_HELLO"] = "mundo" },
+                    ["cwd"] = dir,
+                }),
+            }.ToJsonString());
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            // Each process writes its id on start: the file says how many servers were started.
+            var pids = System.IO.Path.Combine(dir, "pids.txt");
+            Environment.SetEnvironmentVariable("PILOTO_MCP_PID", pids);
+            try
+            {
+                var tools = new Piloto.Infrastructure.McpServers(config).Tools("fake", limit.Token).GetAwaiter().GetResult();
+                Console.WriteLine(tools);
+                // Another instance (as another action would be) reuses the running server and its state.
+                var result = new Piloto.Infrastructure.McpServers(config).Call("fake", "echo",
+                    new System.Text.Json.Nodes.JsonObject { ["text"] = "oi" }, limit.Token).GetAwaiter().GetResult();
+                Console.WriteLine(result.Text);
+                // Resources go through the same running server.
+                var resources = new Piloto.Infrastructure.McpServers(config).Resources("fake", limit.Token).GetAwaiter().GetResult();
+                Console.WriteLine(resources);
+                var content = new Piloto.Infrastructure.McpServers(config).ReadResource("fake", "test://doc", limit.Token)
+                    .GetAwaiter().GetResult();
+                Console.WriteLine(content);
+                var prompts = new Piloto.Infrastructure.McpServers(config).Prompts("fake", limit.Token).GetAwaiter().GetResult();
+                Console.WriteLine(prompts);
+                var filled = new Piloto.Infrastructure.McpServers(config).GetPrompt("fake", "greet",
+                    new System.Text.Json.Nodes.JsonObject { ["name"] = "Ana" }, limit.Token).GetAwaiter().GetResult();
+                Console.WriteLine(filled);
+                var started = File.ReadAllLines(pids).Length;
+                Console.WriteLine("servers started: " + started);
+                if (!tools.Contains("echo") || !tools.Contains("arguments") || !tools.Contains("Use echo only.")
+                    || !result.Text.StartsWith("echo oi mundo ", StringComparison.Ordinal) || !result.Text.Contains(dir)
+                    || !resources.Contains("test://doc") || content != "conteudo do recurso"
+                    || !prompts.Contains("greet") || filled != "Ola, Ana") Environment.ExitCode = 1;
+                if (started != 1) { Environment.ExitCode = 1; return; }
+                // Closing ends it: the next call starts a new process.
+                Piloto.Infrastructure.McpServers.Close();
+                new Piloto.Infrastructure.McpServers(config).Call("fake", "echo",
+                    new System.Text.Json.Nodes.JsonObject { ["text"] = "de novo" }, limit.Token).GetAwaiter().GetResult();
+                var after = File.ReadAllLines(pids).Length;
+                Console.WriteLine("servers after close: " + after);
+                if (after != 2) Environment.ExitCode = 1;
+            }
+            finally
+            {
+                Piloto.Infrastructure.McpServers.Close();
+                Environment.SetEnvironmentVariable("PILOTO_MCP_PID", null);
+            }
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    // The fake MCP server: one JSON-RPC message per line, answered on the standard output.
+    const string ServerScript = """
+        [IO.File]::AppendAllText($env:PILOTO_MCP_PID, "$PID`n")
+        while ($null -ne ($line = [Console]::In.ReadLine())) {
+            $m = $line | ConvertFrom-Json
+            if ($null -eq $m.id) { continue }
+            $result = $null
+            switch ($m.method) {
+                'initialize' { $result = @{ protocolVersion = '2025-06-18'; capabilities = @{ tools = @{} }; serverInfo = @{ name = 'fake'; version = '1.0' }; instructions = 'Use echo only.' } }
+                'tools/list' { $result = @{ tools = @(@{ name = 'echo'; description = 'Echoes'; inputSchema = @{ type = 'object'; properties = @{ text = @{ type = 'string' } } } }) } }
+                'tools/call' { $result = @{ content = @(@{ type = 'text'; text = ('echo ' + $m.params.arguments.text + ' ' + $env:PILOTO_MCP_HELLO + ' ' + (Get-Location).Path) }); isError = $false } }
+                'resources/list' { $result = @{ resources = @(@{ uri = 'test://doc'; name = 'Doc'; mimeType = 'text/plain' }) } }
+                'resources/read' { $result = @{ contents = @(@{ uri = 'test://doc'; mimeType = 'text/plain'; text = 'conteudo do recurso' }) } }
+                'prompts/list' { $result = @{ prompts = @(@{ name = 'greet'; description = 'Greets'; arguments = @(@{ name = 'name'; required = $true }) }) } }
+                'prompts/get' { $result = @{ messages = @(@{ role = 'user'; content = @{ type = 'text'; text = ('Ola, ' + $m.params.arguments.name) } }) } }
+            }
+            $answer = @{ jsonrpc = '2.0'; id = $m.id; result = $result } | ConvertTo-Json -Depth 10 -Compress
+            [Console]::Out.WriteLine($answer)
+            [Console]::Out.Flush()
+        }
+        """;
+}

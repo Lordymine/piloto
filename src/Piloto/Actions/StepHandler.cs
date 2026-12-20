@@ -64,6 +64,12 @@ internal abstract class StepHandler
     internal virtual bool NeedsReview(Step step) => false;
 
     /// <summary>
+    /// The guard compares the target's crop with the reference frame before acting. A step that re-reads the target
+    /// through accessibility right before its input (set_value) does not need the pixel comparison.
+    /// </summary>
+    internal virtual bool ChecksFrame => true;
+
+    /// <summary>
     /// The input goes wherever Windows routes it, not to the screen (media keys): no repetition refusal, and an unchanged
     /// screen afterwards is not a failed input.
     /// </summary>
@@ -80,9 +86,11 @@ internal abstract class StepHandler
     /// </summary>
     internal void Validate(StepInput input)
     {
+        input.CheckElement();
         if (RequiresText && input.Text is not { Length: > 0 and <= 5000 }) throw new InvalidDataException("Invalid text");
         ValidateBefore(input);
-        input.CheckPosition(RequiresPosition);
+        // An element index of the hints replaces the position.
+        input.CheckPosition(RequiresPosition && input.Element == null);
         ValidateAfter(input);
     }
 

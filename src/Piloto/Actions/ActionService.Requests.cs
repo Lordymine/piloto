@@ -57,7 +57,8 @@ internal sealed partial class ActionService
         if (token != epoch || approval != null) return "";
         Track();
         if (await ModelFrame(background, park: false) is not CapturedFrame frame || token != epoch) return "";
-        var url = frame.Url;
+        // The model may see one region of the desktop (zoom); the guard always keeps the whole frame.
+        var url = Zoom is RectangleF region ? frame.Crop(ImageRegion(region, Piloto.Desktop.Monitors.All, frame.Image.Size)).Url : frame.Url;
         if (modelFrames.Count > 8) modelFrames.Clear();
         modelFrames[url] = frame;
         return url;
@@ -66,10 +67,17 @@ internal sealed partial class ActionService
     void BindFrames(ChatCallbacks cb, Func<bool> Live, bool agentHints)
     {
         cb.FrameWith = background => FrameOf(Live, background);
-        cb.ObserveWith = (url, share) => !Live() ? Task.FromResult("")
-            : WithActiveWindow(Guard.Observe(url != null && modelFrames.TryGetValue(url, out var seen) ? seen : null, share
-            && (Connection.ShareHints || agentHints), agentHints), url != null);
-        cb.Preview = _ => { if (Live()) BarVisibility.Restore(); };
+        cb.ObserveWith = async (url, share) =>
+        {
+            if (!Live()) return "";
+            var text = await WithActiveWindow(Guard.Observe(url != null && modelFrames.TryGetValue(url, out var seen) ? seen : null, share
+                && (Connection.ShareHints || agentHints), agentHints), url != null);
+            // With a zoom, the model must know which part of the 0–1000 desktop it is looking at.
+            if (zoom is RectangleF region) text += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "\nThe image is the region {0},{1} {2}x{3} of the desktop (coordinates stay 0-1000 of the whole desktop).",
+                Math.Round(region.X), Math.Round(region.Y), Math.Round(region.Width), Math.Round(region.Height));
+            return text;
+        };
         cb.Prepare = () =>
         {
             if (Live() && BarVisibility.Park())
@@ -113,6 +121,8 @@ internal sealed partial class ActionService
             Conversation.NoteReply(text);
             if (agent && Agent.AgentContinues(clientOf(), text)) return;
             if (Conversation.GeminiContinues(clientOf(), text)) return;
+            // The exchange is kept for the recap of the next session (never the screen or the spoken audio).
+            Piloto.Infrastructure.ConversationLog.Shared.Add(requestText, text);
             Finish(agent ? AgentService.AgentText(text, streaming: false) : text);
             RememberRequest();
         };

@@ -94,7 +94,7 @@ internal static class ChatStream
 
     static void AppendTool(JsonObject call, JsonNode? node)
     {
-        if (node is not JsonObject part || NonZeroIndex(part) || Set(part, "type")
+        if (node is not JsonObject part || Set(part, "type")
             && !(IsString(part["type"]) && Str(part["type"]) == "function"))
             throw Unsupported();
         if (Set(part, "id"))
@@ -130,7 +130,8 @@ internal static class ChatStream
             return await ReadJson(response, label, signal);
 
         var reply = new JsonObject { ["role"] = "assistant", ["content"] = null };
-        JsonObject? call = null;
+        // One entry per tool call of the choice, by the index the provider streams.
+        var calls = new SortedDictionary<int, JsonObject>();
         string? generation = null;
         await using var body = await response.Content.ReadAsStreamAsync(signal);
         await foreach (var node in Events(body, signal))
@@ -139,7 +140,7 @@ internal static class ChatStream
             // a cancellation scheduled by the previous partial text wins before the next choice is consumed.
             await Task.Yield();
             signal.ThrowIfCancellationRequested();
-            if (Accept(node, reply, ref call, ref generation) is not { } accepted) continue; // usage only
+            if (Accept(node, reply, calls, ref generation) is not { } accepted) continue; // usage only
             var (choice, delta) = accepted;
             if (LocalServices.Truthy(delta["content"])) onText?.Invoke(Str(reply["content"]));
             signal.ThrowIfCancellationRequested();
@@ -147,7 +148,7 @@ internal static class ChatStream
             // Even valid JSON may be followed by another tool, an error, or more arguments. Only an explicit, matching finish reason
             // commits the choice.
             if (!Set(choice, "finish_reason")) continue;
-            return Commit(choice, reply, call);
+            return Commit(choice, reply, calls);
         }
         throw new InvalidDataException("The model response ended early.");
     }
@@ -187,7 +188,8 @@ internal static class ChatStream
 
     // One stream event: validated and merged into the reply (text, reasoning, the tool call). Null for an event with no
     // choice (usage only); otherwise the choice and its delta.
-    static (JsonObject choice, JsonObject delta)? Accept(JsonNode? node, JsonObject reply, ref JsonObject? call, ref string? generation)
+    static (JsonObject choice, JsonObject delta)? Accept(JsonNode? node, JsonObject reply, SortedDictionary<int, JsonObject> calls,
+        ref string? generation)
     {
         var chunk = node as JsonObject;
         if (chunk != null && (Set(chunk, "error") || IsString(chunk["type"]) && Str(chunk["type"]) == "error")) throw Failed();
@@ -219,27 +221,37 @@ internal static class ChatStream
         }
         if (Set(delta, "tool_calls"))
         {
-            if (delta["tool_calls"] is not JsonArray parts || parts.Count > 1) throw Unsupported();
-            if (parts.Count == 1)
+            if (delta["tool_calls"] is not JsonArray parts) throw Invalid();
+            foreach (var part in parts)
             {
-                call ??= new JsonObject { ["id"] = "", ["type"] = "function",
-                    ["function"] = new JsonObject { ["name"] = "", ["arguments"] = "" } };
-                AppendTool(call, parts[0]);
+                // The index identifies the call across the streamed fragments (0 when a provider omits it).
+                int index = part?["index"] is { } indexNode
+                    ? indexNode is JsonValue v && v.TryGetValue<int>(out var n) && n >= 0 ? n : throw Unsupported()
+                    : calls.Count == 0 ? 0 : calls.Keys.Last();
+                if (!calls.TryGetValue(index, out var call))
+                    calls[index] = call = new JsonObject { ["id"] = "", ["type"] = "function",
+                        ["function"] = new JsonObject { ["name"] = "", ["arguments"] = "" } };
+                AppendTool(call, part);
             }
         }
         return (choice, delta);
     }
 
-    // An explicit finish_reason closes the choice: "tool_calls" with one complete call (JSON object arguments), or "stop".
-    static JsonObject Commit(JsonObject choice, JsonObject reply, JsonObject? call)
+    // An explicit finish_reason closes the choice: "tool_calls" with complete calls (JSON object arguments), or "stop".
+    static JsonObject Commit(JsonObject choice, JsonObject reply, SortedDictionary<int, JsonObject> calls)
     {
         var reason = choice["finish_reason"];
-        if (call != null)
+        if (calls.Count > 0)
         {
-            if (!(IsString(reason) && Str(reason) == "tool_calls") || Js.Trim(Str(call["id"])).Length == 0 ||
-                Js.Trim(Str(call["function"]!["name"])).Length == 0 || !IsObject(Parse(Str(call["function"]!["arguments"]))))
-                throw Unsupported();
-            reply["tool_calls"] = new JsonArray(call);
+            if (!(IsString(reason) && Str(reason) == "tool_calls")) throw Unsupported();
+            var all = new JsonArray();
+            foreach (var call in calls.Values)
+            {
+                if (Js.Trim(Str(call["id"])).Length == 0 || Js.Trim(Str(call["function"]!["name"])).Length == 0
+                    || !IsObject(Parse(Str(call["function"]!["arguments"])))) throw Unsupported();
+                all.Add(call);
+            }
+            reply["tool_calls"] = all;
         }
         else if (!(IsString(reason) && Str(reason) == "stop")) throw Invalid();
         return reply;

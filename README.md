@@ -198,7 +198,8 @@ updates only exist in the installed version. Details in [`CONTRIBUTING.md`](CONT
    a connection. Enter the key, if there is one, and save the connection.
 3. Under **Permissions**, test the screen and the microphone (nothing is sent during this test).
 4. Type a request and press **Enter**, or use the microphone. **Esc** stops the request; pressing Esc twice in a row
-   stops and hides the bar.
+   stops and hides the bar. **Ctrl + Alt + D** dictates: what you say is typed into the app in front until you press
+   it again (it needs a transcriber; say "vírgula", "ponto final" or "nova linha" for punctuation).
 
 Try: *"open the calculator"*, *"put the windows side by side"*, *"set Spotify volume to 20"*, *"what's on this
 screen?"*, *"open Paint and draw a house"*.

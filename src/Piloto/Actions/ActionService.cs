@@ -191,11 +191,65 @@ internal sealed partial class ActionService : PilotService
     internal async Task Work(bool execute)
     {
         if (execute) { await ConfirmPending(); return; }
+        // A request from the person: "… em tempo real" (or "assistir: …") starts the continuous watch, another
+        // request ends it (the watch's own turns are not the person taking over).
+        if (!watchingTurn)
+        {
+            if (watchStop is { IsCancellationRequested: false })
+            {
+                if (WatchCommand(Bar.Request) is { Length: > 0 }) { Bar.Request = ""; Status = Tr("Already watching"); return; }
+                StopWatch();
+            }
+            else if (WatchCommand(Bar.Request) is { Length: > 0 } watching)
+            {
+                Bar.Request = "";
+                _ = StartWatch(watching);
+                return;
+            }
+        }
         if (Launcher.Selecting || Piloto.Compat.Js.Trim(Bar.Request).Length == 0) return;
         commands++;
         recoveries = 0;
         Log(Conversation.QuietRequest ? $"live conversation request ({Bar.Request.Length} characters)" : "request: " + Bar.Request);
         var text = Bar.Request;
+        var memory = Piloto.Infrastructure.Memory.Command(text);
+        if (memory.Kind != Piloto.Infrastructure.Memory.Kind.None)
+        {
+            var store = Piloto.Infrastructure.Memory.Shared;
+            string reply;
+            switch (memory.Kind)
+            {
+                case Piloto.Infrastructure.Memory.Kind.Remember:
+                    reply = store.Remember(memory.Text) ? "Remembered." : "Nothing to remember.";
+                    break;
+                case Piloto.Infrastructure.Memory.Kind.Forget:
+                    reply = store.Forget(memory.Text) > 0 ? "Forgotten." : "Nothing to forget.";
+                    break;
+                case Piloto.Infrastructure.Memory.Kind.List:
+                    reply = store.Describe();
+                    break;
+                default:
+                    var count = store.Clear();
+                    reply = count > 0 ? $"Forgot {count} memories." : "Nothing remembered.";
+                    break;
+            }
+            Finish(reply);
+            return;
+        }
+        if (Piloto.Infrastructure.ConversationLog.Asks(text))
+        {
+            Finish(Piloto.Infrastructure.ConversationLog.Shared.Describe());
+            return;
+        }
+        if (Piloto.Infrastructure.ConversationLog.Forget(text))
+        {
+            var count = Piloto.Infrastructure.ConversationLog.Shared.Clear();
+            // A new conversation also starts a new ChatGPT thread when the thread is kept.
+            var thread = Connection.ClearThread();
+            Finish(count > 0 ? $"Forgot {count} earlier exchanges." + (thread ? " A new ChatGPT thread will start." : "")
+                : thread ? "A new ChatGPT thread will start." : "Nothing to forget.");
+            return;
+        }
         requestText = null;
         Piloto.Actions.Step? matched;
         try { matched = Shortcuts.Match(text, Context.Language, extras: true); }
@@ -265,8 +319,9 @@ internal sealed partial class ActionService : PilotService
     {
         recoveries = 0;
         requestText = null;
-        // Stop, Esc, a takeover, a guard pause or an error ends the agent goal.
+        // Stop, Esc, a takeover, a guard pause or an error ends the agent goal and the watch.
         Agent.EndGoal();
+        StopWatch();
         // A delegated goal ends with its reason, and the live conversation's voice stops (the session stays).
         Conversation.GoalStopped(message);
         if (message.Length > 0) Log("stop: " + message);
@@ -294,6 +349,24 @@ internal sealed partial class ActionService : PilotService
         Track();
         frozen = last; target = frozen.Window;
     }
+    /// <summary>
+    /// Types a dictated phrase into the app the user was in (no review: the speech is the request). The text is split
+    /// like the type action and typed in order, checking the stop signal between chunks.
+    /// </summary>
+    internal async Task Dictate(string text, CancellationToken token)
+    {
+        Freeze();
+        await Release(token);
+        // Never type into the bar itself: without the focus back, nothing is typed.
+        if (GetForegroundWindow() == Context.Window.Handle) { Status = Tr("Couldn’t give the focus back to the app."); return; }
+        foreach (var chunk in Handlers.TypeHandler.Chunks(text, 60))
+        {
+            token.ThrowIfCancellationRequested();
+            ((IDesktop)Driver).Type(chunk);
+            await Task.Delay(12, token);
+        }
+    }
+
     /// <summary>
     /// Pointer mode (pointerMode): saves it in the preferences and applies it at once; an unknown mode throws ArgumentException.
     /// </summary>

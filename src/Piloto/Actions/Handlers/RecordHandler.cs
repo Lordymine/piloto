@@ -2,7 +2,7 @@
 using Piloto.Infrastructure;
 namespace Piloto.Actions.Handlers;
 
-/// <summary><c>record</c>: records the primary monitor for 1–15 seconds. Reviewed; does not move the pointer.</summary>
+/// <summary><c>record</c>: records the screen for 1–15 seconds. Reviewed; does not move the pointer.</summary>
 internal sealed class RecordHandler : StepHandler
 {
     /// <inheritdoc/>

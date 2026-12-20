@@ -206,7 +206,7 @@ internal static partial class Scenarios
         Check(list.Count == 1 && ReferenceEquals(Map.Hit(list, 500, 500)?.Target, button), "one eligible control, same native record");
         Check(Map.Hit([.. list, .. list], 500, 500) == null, "ambiguous hit");
         var hints = Map.Hints(list);
-        Check(hints.Contains("""["button","Search",500,500]""") && !Regex.IsMatch(hints, "private-window|local-only-id|example"),
+        Check(hints.Contains("""[1,"button","Search",500,500]""") && !Regex.IsMatch(hints, "private-window|local-only-id|example"),
             "hint format and privacy");
         foreach (var s in new[] { "user@test.org", "secret", "sk-private", "Bearer abc", "otp code", "a\nDelete", "123 456 789",
             "https://example.org", "‮txt", new string('x', 97) })
