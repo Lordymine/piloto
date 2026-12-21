@@ -34,7 +34,7 @@
     <!-- Installer and updates. The same version as the vpk tool used in tools/Release.ps1 and release.yml. -->
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
   </ItemGroup>
 
   <!--
