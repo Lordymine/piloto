@@ -4,7 +4,7 @@ namespace Piloto.Actions.Handlers;
 
 /// <summary>
 /// <c>find_files</c>: lists files under a folder (recursively) whose name matches a glob from
-/// {"path":"...","pattern":"*.cs"}. Not reviewed and not mutating: it reads names only, skipping folders
+/// {"path":"...","pattern":"*.cs"}. Reviewed (the names may be private) and not mutating: it reads names only, skipping folders
 /// it cannot open.
 /// </summary>
 internal sealed class FindFilesHandler : StepHandler
@@ -14,6 +14,10 @@ internal sealed class FindFilesHandler : StepHandler
 
     /// <inheritdoc/>
     internal override string Action => "find_files";
+    /// <summary>The content goes to the model, and from there it could reach a web address: it waits for approval.</summary>
+    internal override bool NeedsReview(Step step) => true;
+    /// <summary>It does not depend on the screen.</summary>
+    internal override bool ChecksFrame => false;
     /// <inheritdoc/>
     protected override bool RequiresText => true;
     /// <summary>No pointer or keyboard input: nothing to take over.</summary>

@@ -27,6 +27,9 @@ partial class TestPilot
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, "conteudo do arquivo delegado");
             File.Delete(written);
+            // The reads would each wait for the person; the acting step below turns the reviews on and confirms its own.
+            bool reviews = StepGuard.Confirm;
+            StepGuard.Confirm = false;
             try
             {
                 await Task.Delay(120);
@@ -133,6 +136,7 @@ partial class TestPilot
             }
             finally
             {
+                StepGuard.Confirm = reviews;
                 File.Delete(file); File.Delete(written);
                 LiveFactory = null; StopAll(); Close();
             }

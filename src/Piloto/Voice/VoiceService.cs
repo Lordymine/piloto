@@ -274,6 +274,7 @@ internal sealed partial class VoiceService : PilotService
         Bar.Heard = phrase;
         if (cmd is "cancelar" or "pare" or "parar")
         {
+            Actions.StopWatch();
             Connection.StopChat(); Actions.Source?.Cancel(); Actions.ResetPlan(); Actions.Shortcuts.Reset(); Actions.SkipReview();
             voice?.Advance();
             Actions.BarVisibility.Restore(); Window.TrayTip(Listening ? Connection.ListeningTip() : "Piloto"); Status = Tr("Canceled.");

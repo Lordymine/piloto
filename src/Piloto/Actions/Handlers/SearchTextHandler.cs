@@ -5,7 +5,7 @@ namespace Piloto.Actions.Handlers;
 
 /// <summary>
 /// <c>search_text</c>: walks a folder and returns the lines containing a text, from
-/// {"path":"...","query":"...","pattern":"*.cs"}. Not reviewed and not mutating: it only reads.
+/// {"path":"...","query":"...","pattern":"*.cs"}. Reviewed (the lines may be private) and not mutating: it only reads.
 /// Binary files, huge files and folders it cannot open are skipped.
 /// </summary>
 internal sealed class SearchTextHandler : StepHandler
@@ -15,6 +15,10 @@ internal sealed class SearchTextHandler : StepHandler
 
     /// <inheritdoc/>
     internal override string Action => "search_text";
+    /// <summary>The content goes to the model, and from there it could reach a web address: it waits for approval.</summary>
+    internal override bool NeedsReview(Step step) => true;
+    /// <summary>It does not depend on the screen.</summary>
+    internal override bool ChecksFrame => false;
     /// <inheritdoc/>
     protected override bool RequiresText => true;
     /// <summary>No pointer or keyboard input: nothing to take over.</summary>

@@ -34,9 +34,23 @@ internal sealed partial class DesktopDriver
     }
 
     Recipient? recipient;
-    IDisposable? IDesktop.BeginKeyboard()
+    // The shared pointer's paste: the window in front and its focused control (0 when the app does not expose one).
+    (nint Window, nint Control)? pasteTarget;
+    static (nint Window, nint Control) Foreground()
     {
-        if (!Independent) return null;
+        nint window = GetForegroundWindow();
+        ThreadInfo info = new() { Size = (uint)Marshal.SizeOf<ThreadInfo>() };
+        uint thread = GetWindowThreadProcessId(window, out _);
+        return (window, thread != 0 && GetGUIThreadInfo(thread, ref info) ? info.Focus : 0);
+    }
+    IDisposable? IDesktop.BeginKeyboard(bool paste)
+    {
+        if (!Independent)
+        {
+            if (!paste) return null;
+            pasteTarget = Foreground();
+            return new KeyboardScope(this);
+        }
         if (recipient != null || Recipient.Current() is not { } current)
             throw new PausedException("Paused · Couldn’t verify the focused field.");
         recipient = current;
@@ -45,6 +59,6 @@ internal sealed partial class DesktopDriver
 
     sealed class KeyboardScope(DesktopDriver driver) : IDisposable
     {
-        public void Dispose() => driver.recipient = null;
+        public void Dispose() { driver.recipient = null; driver.pasteTarget = null; }
     }
 }

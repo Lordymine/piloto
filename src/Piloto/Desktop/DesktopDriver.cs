@@ -148,6 +148,9 @@ internal sealed partial class DesktopDriver(ActionService actions) : IDesktop, I
             recipient != null && recipient != Recipient.Current() ||
             (actions.ObservedWindow != 0 && actions.ObservedWindow != GetForegroundWindow())))
             throw new PausedException("Paused · Keyboard in use or active window changed.");
+        // A reviewed paste belongs to the window the review named, whatever came to the front meanwhile.
+        if (pasteTarget is { } reviewed && reviewed != Foreground())
+            throw new PausedException("Paused · Keyboard in use or active window changed.");
     }
 
     void IDesktop.Press(string chord)

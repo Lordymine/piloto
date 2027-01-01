@@ -6,7 +6,7 @@ namespace Piloto.Actions.Handlers;
 /// <summary>
 /// <c>read_file</c>: the text of a local file (full path in text), up to a size limit, or the entries of a folder.
 /// A JSON object in text reads one range: {"path":"...","offset":10,"limit":50} (offset is the first line, 1-based).
-/// Not reviewed and not mutating: nothing on the desktop changes. Binary files are refused instead of being sent as text.
+/// Reviewed and not mutating: nothing on the desktop changes, but the file may be private. Binary files are refused instead of being sent as text.
 /// </summary>
 internal sealed class ReadFileHandler : StepHandler
 {
@@ -17,6 +17,10 @@ internal sealed class ReadFileHandler : StepHandler
 
     /// <inheritdoc/>
     internal override string Action => "read_file";
+    /// <summary>The content goes to the model, and from there it could reach a web address: it waits for approval.</summary>
+    internal override bool NeedsReview(Step step) => true;
+    /// <summary>It does not depend on the screen.</summary>
+    internal override bool ChecksFrame => false;
     /// <inheritdoc/>
     protected override bool RequiresText => true;
     /// <summary>No pointer or keyboard input: nothing to take over.</summary>

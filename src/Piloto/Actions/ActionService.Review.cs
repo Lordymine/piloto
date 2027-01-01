@@ -61,8 +61,33 @@ internal sealed partial class ActionService
 
     /// <summary>Runs a delegated sub-agent turn (the <c>delegate</c> step): it reads only and answers with text.</summary>
     internal Task<string> DelegateTask(Subagent.Delegation delegation, CancellationToken ct) =>
-        Connection.Delegate(delegation, async () => (await ModelFrame(background: true, park: false))?.Url,
-            delegation.CanAct ? RunActingSteps : RunSubagentSteps, ct);
+        Connection.Delegate(delegation, SubagentFrame, delegation.CanAct ? RunActingSteps : RunSubagentSteps, ct);
+
+    // A capture that meets a review is discarded; beside other sub-agents that is usual, so it is taken again.
+    async Task<string?> SubagentFrame()
+    {
+        int mine = epoch;
+        while (mine == epoch)
+        {
+            if (await ModelFrame(background: true, park: false) is { } frame) return frame.Url;
+            await Task.Delay(50);
+        }
+        return null;
+    }
+
+    // One review panel: sub-agents that run together ask in turn.
+    readonly SemaphoreSlim subagentReview = new(1, 1);
+    async Task ReviewSubagentStep(Step step, CancellationToken ct)
+    {
+        if (!StepGuard.RequiresApproval(step)) return;
+        await subagentReview.WaitAsync(ct);
+        try
+        {
+            if (!await Approve(new Approval(step, null, "", ct))) throw new InvalidOperationException("Action cancelled");
+            ct.ThrowIfCancellationRequested();
+        }
+        finally { subagentReview.Release(); }
+    }
 
     /// <summary>
     /// Runs the steps of a sub-agent that may change the desktop: it gets its own guard and executor (the main batch's
@@ -90,7 +115,7 @@ internal sealed partial class ActionService
     /// <summary>
     /// Runs the sub-agent's read-only steps: the outer batch is still executing, so they go straight to the handlers
     /// in their own context (a second Executor.Act would refuse as "Another action is pending", and the guard is not
-    /// needed since nothing changes).
+    /// needed since nothing changes). A step that needs a review (a local file, an MCP server) still asks for it.
     /// </summary>
     internal async Task<string> RunSubagentSteps(Step[] steps, CancellationToken ct)
     {
@@ -98,6 +123,7 @@ internal sealed partial class ActionService
         for (int index = 0; index < steps.Length; index++)
         {
             context.Index = index;
+            await ReviewSubagentStep(steps[index], ct);
             if (!await ActionDispatcher.RunAsync(steps[index], context, Executor.Admit)) break;
         }
         return context.Result;
@@ -300,7 +326,7 @@ internal sealed partial class ActionService
                 step.Caret is { Selected: true } ? "Substituir seleção do Piloto" :
                 step.Caret != null ? "Inserir na posição do Piloto" : "Acrescentar ao fim do campo", "set_value" => "Set value", "toggle" => "Toggle control", "read_control" => "Read control", "record" => "Record screen",
             "copy_region" => "Copy screenshot", "press" => "Press keys", "type" => "Type text", "paste" => "Paste text", "drag" => "Drag",
-                "window" => "Close window", "write_file" => "Write file", "edit_file" => "Edit file", "clipboard" => "Read clipboard",
+                "window" => "Close window", "read_file" => "Read file", "search_text" => "Search in files", "find_files" => "Find files", "write_file" => "Write file", "edit_file" => "Edit file", "clipboard" => "Read clipboard",
                 "remember" => "Remember", "forget" => "Forget", "open_path" => "Open file", "download" => "Download file", "mcp" => "Use MCP tool",
                 _ => "Pointer",
         });
@@ -315,6 +341,11 @@ internal sealed partial class ActionService
                 + Math.Round(step.y2!.Value / 10, MidpointRounding.AwayFromZero) + "%"
             : step.action == "window" ? step.target ?? Tr("Active window")
             : step.action == "clipboard" ? Tr("The clipboard text goes to the model")
+            : step.action == "read_file" ? Piloto.Actions.Handlers.ReadFileHandler.Parse(step.text).Path
+            : step.action == "search_text" && Piloto.Actions.Handlers.SearchTextHandler.Parse(step.text) is var search
+                ? search.Query + " · " + search.Root
+            : step.action == "find_files" && Piloto.Actions.Handlers.FindFilesHandler.Parse(step.text) is var find
+                ? find.Pattern + " · " + find.Root
             : step.action == "write_file" ? Piloto.Actions.Handlers.WriteFileHandler.Parse(step.text).Path
             : step.action == "edit_file" ? Piloto.Actions.Handlers.EditFileHandler.Parse(step.text).Path
             : step.Caret != null && step.text is "\r\n" or "\r" ? "Quebra de linha"

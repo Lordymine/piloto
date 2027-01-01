@@ -87,7 +87,7 @@ everything.
 <tr>
 <td width="50%" valign="top">
 
-**Action confirmation.** Typing, clicking and keys outside the safe list ask for an "Allow once".
+**Action confirmation.** Typing, clicking, reading local files and keys outside the safe list ask for an "Allow once".
 
 <img src="docs/images/confirmation-dark.png" alt="Action confirmation card, dark theme" width="100%">
 
@@ -254,7 +254,7 @@ Local commands (opening apps, scrolling, volume, media keys) always work. With l
 <details>
 <summary><b>Can Piloto do something I don't want?</b></summary>
 
-By default, clicks, typing and keys outside the safe list ask for confirmation. The guard checks the target before each
+By default, clicks, typing, reading local files and keys outside the safe list ask for confirmation. The guard checks the target before each
 step. Esc stops the task. Moving the mouse stops it only in shared pointer modes. It also asks before sending, buying or deleting
 anything when it needs you. Even so, this is an alpha: keep an eye on what it does.
 </details>

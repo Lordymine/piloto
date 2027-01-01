@@ -57,7 +57,8 @@ internal sealed partial class ActionService
     internal async Task StartWatch(string task)
     {
         if (watchStop is { IsCancellationRequested: false }) { Status = Tr("Already watching"); return; }
-        var stop = new CancellationTokenSource();
+        // The time limit also ends the wait for a turn that never finishes.
+        var stop = new CancellationTokenSource(WatchTime);
         watchStop = stop;
         watchTask = task;
         Status = Tr("Watching…");
@@ -75,11 +76,9 @@ internal sealed partial class ActionService
                     try { await Work(false); } finally { watchingTurn = false; }
                     // The instruction is not the person's text: the box goes back to empty.
                     if (WatchInstruction(task, turn, WatchTurns) == Bar.Request) Bar.Request = "";
-                    for (int waited = 0; waited < 600 && (WorkPending || Connection.Busy); waited += 100)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        await Task.Delay(100, ct);
-                    }
+                    // ChatGPT returns from Ask when the turn starts: polling before it ends would take its own changes
+                    // for new ones and interrupt it.
+                    await TurnEnded(() => WorkPending, ct);
                     // A goal left running by the turn never runs into the next one.
                     Agent.EndGoal();
                     return !ct.IsCancellationRequested;
@@ -93,6 +92,17 @@ internal sealed partial class ActionService
             if (watchStop == stop) { watchStop = null; watchTask = null; }
             stop.Dispose();
             if (!Context.Disposed && Status == Tr("Watching…")) Status = Tr("Ready");
+        }
+    }
+
+    /// <summary>Waits until the turn has nothing pending (model, batch or review), or the watch stops.</summary>
+    internal static async Task TurnEnded(Func<bool> pending, CancellationToken ct, Func<int, CancellationToken, Task>? wait = null)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!pending()) return;
+            await (wait?.Invoke(100, ct) ?? Task.Delay(100, ct));
         }
     }
 

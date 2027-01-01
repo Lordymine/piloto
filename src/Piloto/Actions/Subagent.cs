@@ -4,7 +4,7 @@ namespace Piloto.Actions;
 
 /// <summary>
 /// The sub-agent a `delegate` step starts: it can search and read (the web, files, folders and a hidden browser)
-/// but never change the computer, so it runs without the guard or a review. Its tool is the desktop tool with only
+/// but never change the computer, so it runs without the guard; local files and MCP servers still ask for a review. Its tool is the desktop tool with only
 /// the allowed actions, and its prompt says what it is.
 /// </summary>
 internal static class Subagent

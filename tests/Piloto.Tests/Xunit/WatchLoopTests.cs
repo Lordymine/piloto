@@ -71,6 +71,18 @@ public sealed class WatchLoopTests
             .Run(10, TimeSpan.FromMinutes(1), cancelled.Token));
     }
 
+    /// <summary>The next capture waits for the whole model turn, however long it takes; stopping the watch ends the wait.</summary>
+    [Fact]
+    public async Task ATurnEndsWithTheModelsTurn()
+    {
+        int polls = 0;
+        await ActionService.TurnEnded(() => polls < 50, CancellationToken.None, (_, _) => { polls++; return Task.CompletedTask; });
+        Assert.Equal(50, polls);
+        using var stop = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ActionService.TurnEnded(() => true, stop.Token,
+            (_, _) => { stop.Cancel(); return Task.CompletedTask; }));
+    }
+
     /// <summary>A tiny change (caret, pointer) is not a new screen; a real one is.</summary>
     [Fact]
     public void SmallChangesAreNotATurnButBigOnesAre()

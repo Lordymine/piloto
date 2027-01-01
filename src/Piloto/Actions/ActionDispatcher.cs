@@ -86,7 +86,7 @@ internal static class ActionDispatcher
         }
         var handler = For(step);
         context.KeyboardStep = step.action is "type" or "press" or "paste";
-        using var recipient = context.KeyboardStep ? context.Desktop.BeginKeyboard() : null;
+        using var recipient = context.KeyboardStep ? context.Desktop.BeginKeyboard(paste: step.action == "paste") : null;
         context.Observed = context.Last;
         if (handler.ChecksControlFirst) context.Observed = context.Check();
         context.Desktop.Status(I18n.Tr(step.action.Replace("_", " ") + "…"));

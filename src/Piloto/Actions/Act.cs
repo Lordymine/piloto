@@ -39,8 +39,11 @@ internal interface IDesktop
     void Press(string chord);
     /// <summary>Verify global keyboard routing before preparing clipboard input.</summary>
     void CheckKeyboard() { }
-    /// <summary>Pin the recipient across review and every chunk of a global keyboard step.</summary>
-    IDisposable? BeginKeyboard() => null;
+    /// <summary>
+    /// Pin the recipient across review and every chunk of a global keyboard step. <paramref name="paste"/>: the step
+    /// has no screen comparison, so its window is pinned in every pointer mode.
+    /// </summary>
+    IDisposable? BeginKeyboard(bool paste = false) => null;
     /// <summary>Keep subsequent global input tied to a reviewed field.</summary>
     void BindKeyboard(Point point) { }
     /// <summary>Private insertion point in a background Edit control.</summary>

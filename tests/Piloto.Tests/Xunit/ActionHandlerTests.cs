@@ -131,7 +131,7 @@ public sealed class ActionHandlerTests
     {
         // The StepGuard rules before the handlers, action by action (NeedsReview, Mutates) and the executor's lists (the
         // takeover check first; the click family's screen target).
-        string[] reviewed = ["click", "double_click", "right_click", "set_value", "append_text", "toggle", "drag", "record", "copy_region", "type", "paste", "write_file", "edit_file",
+        string[] reviewed = ["click", "double_click", "right_click", "set_value", "append_text", "toggle", "drag", "record", "copy_region", "type", "paste", "read_file", "find_files", "search_text", "write_file", "edit_file",
             "remember", "forget", "open_path", "download", "mcp"];
         string[] mutating = ["click", "double_click", "right_click", "set_value", "append_text", "toggle", "type", "paste", "press", "scroll", "open", "drag", "window"];
         string[] noCheckFirst = ["label", "line", "box", "zoom", "open", "record", "fetch", "read_file", "write_file", "remember", "forget", "web_search", "clipboard", "focus_window", "open_url", "edit_file", "find_files", "search_text", "render", "browser", "open_path", "download", "mcp", "delegate", "board"];

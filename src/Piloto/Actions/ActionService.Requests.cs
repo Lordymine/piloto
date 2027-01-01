@@ -266,6 +266,8 @@ internal sealed partial class ActionService
             {
                 monitor.Stop();
                 TakeoverProbe?.Invoke(moved ? "mouse" : typing ? "keyboard" : "bar in foreground");
+                // The person is in control: the continuous watch must not start another turn.
+                StopWatch();
                 // Interrupt, then finish with the takeover message.
                 Connection.Client?.Interrupt();
                 int stale = epoch;
