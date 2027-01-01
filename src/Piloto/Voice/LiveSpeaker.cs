@@ -28,10 +28,9 @@ internal sealed class LiveSpeaker : IVoiceOutput
 {
     /// <summary>The rate of the Gemini Live voice, in Hz.</summary>
     internal const int Rate = 24000;
-    readonly BufferedWaveProvider buffer = new(new WaveFormat(Rate, 16, 1))
+    readonly BufferedWaveProvider buffer = new(new WaveFormat(Rate, 16, 1), TimeSpan.FromMinutes(2))
     {
         // A long answer fits whole; a full buffer drops the newest audio instead of throwing.
-        BufferDuration = TimeSpan.FromMinutes(2),
         DiscardOnBufferOverflow = true,
         ReadFully = true,
     };

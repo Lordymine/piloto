@@ -50,9 +50,9 @@ NuGet packages and files included in the installer. The license texts are availa
 
 | Component | Use in Piloto | License |
 |---|---|---|
-| [NAudio](https://github.com/naudio/NAudio) 2.2.1 | Audio capture and playback, volume mixer | MIT |
+| [NAudio](https://github.com/naudio/NAudio) 2.4.0 | Audio capture and playback, volume mixer | MIT |
 | [Tesseract (.NET)](https://github.com/charlesw/tesseract) 5.2.0 | Local OCR for pointing at text on screen | Apache-2.0 |
 | [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) e [Leptonica](http://www.leptonica.org/) (native DLLs of the package above) | OCR engine | Apache-2.0 / Leptonica license (BSD-style) |
 | [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) 4.1.0, `eng.traineddata` | English OCR model | Apache-2.0 |
 | [Velopack](https://github.com/velopack/velopack) 1.2.161 | Installer and updates | MIT |
-| [Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.1 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local speech transcription | MIT |
+| [Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9.6 and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local speech transcription | MIT |

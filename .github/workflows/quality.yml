@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up .NET (version from global.json)
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -49,7 +49,7 @@ jobs:
       # OCR (Tesseract) reads models/tessdata/eng.traineddata, which is not in git (models/ is in .gitignore).
       # The file is the official tesseract-ocr tessdata_fast 4.1.0; the script checks its SHA-256.
       - name: Cache the OCR model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: models/tessdata
           key: tessdata-fast-4.1.0-eng
@@ -63,7 +63,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: obj/test-results/
