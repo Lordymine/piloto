@@ -1,9 +1,5 @@
 ## Desenhos sobre o desktop
 
-A referência usada foi o Skydive.exe do pacote OpenAI.Codex 26.1215.5372.0, junto com a captura do jogo enviada pelo usuário. O leitor de exportações PE do REA 6.7.0 identificou o executável com SHA-256 ab09d43ff8fad9bbf51a88c15612a996553191fd45f7c7cdb2a9dd2d5501cb6b. O provedor de metadados Swift do REA estava indisponível. O [inventário complementar](rea-skydive-windows.md) descreve a leitura local dos tipos Swift e as lacunas de paridade.
-
-A leitura estática das strings do executável encontrou DrawingScene, DrawingHostWindows, DrawingSurfaceWindows, DesktopDrawingPresenterWindows, DrawingInteractionWindows, drawing_id e annotations.clear. Há descrições de comandos geométricos com coordenadas, cor, largura e identificador. Isso sugere que o agente descreve uma cena e o aplicativo mantém os elementos gráficos. A imagem mostra uma grade sobre outro aplicativo. A análise não comprova o protocolo interno nem o mecanismo de entrada do Skydive.
-
 ### Implementação do Piloto
 
 O modelo recebe a ação board da ferramenta desktop. O texto simples produz uma anotação à direita. Para uma cena, o campo text recebe draw: seguido de uma lista JSON. As posições usam o mesmo desktop virtual de 0 a 1000 da captura. Um pedido posterior pode enviar add: para manter os outros objetos e substituir ou remover um id. O aplicativo valida os dados antes de renderizar. Não executa scripts.
