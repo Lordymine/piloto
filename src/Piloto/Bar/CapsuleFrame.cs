@@ -66,6 +66,7 @@ internal sealed class CapsuleFrame
         var units = Units(area);
         // BarBounds keeps the centre and the top; the capsule is wider than the base 360 around that centre.
         var next = layout.Place(units, current, height, width == 480);
+        if (height < 62) next.Height = Math.Min(units.Height, height);
         if (width != next.Width)
         {
             int w = Math.Min(units.Width, width);
@@ -137,8 +138,8 @@ internal sealed class CapsuleFrame
         int height = boxes.Count > 0 ? boxes.Max(b => b.Bottom) : bar.capsuleHeight;
         bool reshaped = !boxes.SequenceEqual(chipBoxes);
         chipBoxes = [.. boxes];
-        if (Owner.ClientSize.Width != bar.Px(CapsuleBar.CapsuleWidth)
-            || Owner.ClientSize.Height != bar.Px(height)) Place(CapsuleBar.CapsuleWidth, height);
+        if (Owner.ClientSize.Width != bar.Px(bar.DisplayWidth)
+            || Owner.ClientSize.Height != bar.Px(height)) Place(bar.DisplayWidth, height);
         else if (reshaped || stateChanged || Owner.Region == null) Shape();
         else FollowShadow();
     }

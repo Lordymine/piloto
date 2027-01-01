@@ -115,6 +115,16 @@ internal static partial class Scenarios
         }
     }
 
+    // An element index of the hints becomes the control's center, resolved from the same observation.
+    static async Task ElementTargetsAHint()
+    {
+        var field = searchButton with { Name = "Campo", Role = "textbox" };
+        var s = Setup(snapshot: () => Task.FromResult<Snapshot?>(View(field)), allow: (_, _) => true, screen: ["before", "before"]);
+        await s.Guard.Observe("before", share: true, extended: true);
+        var before = await s.Guard.BeforeStep(new Step("click", element: 1), noCheck);
+        Check(before.Target?.Name == "Campo" && before.Resolved?.x == before.Target.X
+            && before.Resolved.y == before.Target.Y, "element resolved");
+    }
     static async Task ChineseAmbiguous()
     {
         var mute = searchButton with { Name = "静音" };

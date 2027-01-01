@@ -12,7 +12,7 @@ internal static class InputGuard
 {
     /// <summary>Normalizes a tolerance mode; an unknown value becomes <c>standard</c> on Windows (<c>sensitive</c> elsewhere).</summary>
     public static string Mode(object? value,string platform="win32") =>
-        value is "controller" or "standard" or "sensitive" ? (string)value : platform=="win32"?"standard":"sensitive";
+        value is "independent" or "controller" or "standard" or "sensitive" ? (string)value : platform=="win32"?"standard":"sensitive";
     static int Limit(string? mode)=>Mode(mode) switch{"controller"=>16,"standard"=>10,_=>5};
     static double Distance(double x,double y,Point point)=>double.Hypot(point.X-x,point.Y-y);
     /// <summary>The pointer moved away from the target beyond the mode's limit (Euclidean distance, in logical pixels).</summary>

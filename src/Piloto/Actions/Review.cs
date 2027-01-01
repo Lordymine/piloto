@@ -49,7 +49,7 @@ internal sealed partial record Review(Size Frame, Rectangle Area, byte[] Pixels,
         var area = new Rectangle(0, 0, width, height);
         // A drag is compared like a click, around its start point: over the whole frame, any change anywhere (the
         // clock, the shape just drawn and still selected) failed it almost every time.
-        if ((step.action.Contains("click") || step.action == "drag") && step.x is double sx && step.y is double sy)
+        if ((step.action.Contains("click") || step.action is "drag" or "set_value" or "append_text") && step.x is double sx && step.y is double sy)
         {
             int w = Math.Min(240, width), h = Math.Min(108, height);
             area = new(Math.Min(width - w, Math.Max(0, Round(sx * width / 1000 - w / 2d))),

@@ -107,12 +107,13 @@ internal sealed partial class ActionService : PilotService
     /// <summary>The 40 ms tick (BarWindow timer, UI thread): the Esc shortcut and the expiry of a proposal.</summary>
     internal void Tick()
     {
+        Driver.FlushSession();
         WatchEscape();
         if (plan != null && Environment.TickCount64 > deadline) { ResetPlan(); Status = Tr("Action expired. Ask again."); }
     }
 
     /// <summary>The window closes: the Esc shortcut and the review panel go away.</summary>
-    protected override void OnStop() { escapeHook?.Dispose(); CloseReview(); }
+    protected override void OnStop() { Driver.EndSession(); Driver.CloseBoard(); escapeHook?.Dispose(); CloseReview(); }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
@@ -146,6 +147,13 @@ internal sealed partial class ActionService : PilotService
     /// </summary>
     internal void EscapePressed()
     {
+        if (Driver.EndEditing()) return;
+        if (Driver.HasBoard && !WorkPending && !Voice.Listening)
+        {
+            Driver.CloseBoard(user: true);
+            WatchEscape();
+            return;
+        }
         Voice.StopWaiting();
         long now = Environment.TickCount64;
         bool second = now - escapeTime < 1000;
@@ -162,6 +170,7 @@ internal sealed partial class ActionService : PilotService
     /// <summary>
     /// Any work in progress of a request: what Stop, Esc, a monitor change and closing end.
     /// </summary>
+    internal bool AwaitingModel => Connection.Busy;
     internal bool WorkPending => source != null || catalogWait != null || approval != null || Connection.Busy;
     /// <summary>
     /// Esc stops something now. While the app picker is open, Esc belongs entirely to it (it never stops the
@@ -169,7 +178,7 @@ internal sealed partial class ActionService : PilotService
     /// </summary>
     internal bool EscapeStops => !Launcher.Selecting
         && (source is { IsCancellationRequested: false } || catalogWait is { IsCancellationRequested: false } || approval != null
-        || Connection.Busy || Voice.Listening || escapeArmed && Environment.TickCount64 - escapeTime < 1050);
+        || Connection.Busy || Voice.Listening || Driver.HasBoard || escapeArmed && Environment.TickCount64 - escapeTime < 1050);
     /// <summary>
     /// Cancelling clears what is pending synchronously: the proposal ends at once (the epoch advances, marks, review and
     /// guard are reset).
@@ -177,6 +186,7 @@ internal sealed partial class ActionService : PilotService
     internal void ResetPlan()
     {
         epoch++;
+        Driver.RetireInteraction();
         Driver.ClearMarks();
         if (approval is { } open) { approval = null; ReviewAdvanced(); open.TrySetResult(false); }
         CloseReview();
@@ -191,11 +201,129 @@ internal sealed partial class ActionService : PilotService
     internal async Task Work(bool execute)
     {
         if (execute) { await ConfirmPending(); return; }
+        // A request from the person: "… em tempo real" (or "assistir: …") starts the continuous watch, another
+        // request ends it (the watch's own turns are not the person taking over).
+        if (!watchingTurn)
+        {
+            if (watchStop is { IsCancellationRequested: false })
+            {
+                if (WatchCommand(Bar.Request) is { Length: > 0 }) { Bar.Request = ""; Status = Tr("Already watching"); return; }
+                StopWatch();
+            }
+            else if (WatchCommand(Bar.Request) is { Length: > 0 } watching)
+            {
+                Bar.Request = "";
+                _ = StartWatch(watching);
+                return;
+            }
+        }
         if (Launcher.Selecting || Piloto.Compat.Js.Trim(Bar.Request).Length == 0) return;
+        if (!Conversation.QuietRequest && !watchingTurn &&
+            Piloto.Local.Shortcuts.Spoken(Bar.Request) is "lembrar desenhos" or "esquecer desenhos")
+        {
+            bool enable = Piloto.Local.Shortcuts.Spoken(Bar.Request) == "lembrar desenhos";
+            Bar.Request = "";
+            Driver.RememberDrawings(enable);
+            return;
+        }
+        if (!Conversation.QuietRequest && !watchingTurn)
+        {
+            var command = Piloto.Local.Shortcuts.Spoken(Bar.Request);
+            if (await TaskCommand(command)) return;
+            if (Driver.RecoveryCommand(command)) { Bar.Request = ""; return; }
+            if (command is "retomar ultima partida" or "continuar ultima partida")
+            {
+                Bar.Request = "";
+                await ResumeLastGame();
+                return;
+            }
+        }
+        if (!Conversation.QuietRequest && Piloto.Local.Shortcuts.Spoken(Bar.Request) == "salvar partida")
+        {
+            Bar.Request = "";
+            if (!Driver.PromptSaveGame()) Status = "Para salvar, aguarde sua vez em um quadro interativo.";
+            return;
+        }
+        if (Driver.AnswerChoice(Bar.Request)) { Bar.Request = ""; return; }
         commands++;
         recoveries = 0;
         Log(Conversation.QuietRequest ? $"live conversation request ({Bar.Request.Length} characters)" : "request: " + Bar.Request);
         var text = Bar.Request;
+        if (!WorkPending && !Conversation.QuietRequest &&
+            Piloto.Local.Shortcuts.Spoken(text) is "retomar partida" or "abrir partida salva" or "continuar partida salva")
+        {
+            using var picker = new OpenFileDialog
+            {
+                Filter = InteractionArchive.Filter, Title = "Retomar partida", RestoreDirectory = true, CheckFileExists = true
+            };
+            if (picker.ShowDialog() != DialogResult.OK) return;
+            InteractionArchive saved;
+            try { saved = InteractionArchive.Read(picker.FileName); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            { Finish("Não foi possível abrir a partida. " + e.Message); return; }
+            var choice = Connection.CodexSelected && Connection.Configured() ?
+                MessageBox.Show("Continuar com o ChatGPT? Após sua jogada, o Piloto enviará o pedido salvo, o quadro, o histórico e a escolha. Selecione Não para jogar apenas as etapas locais.",
+                    "Retomar partida", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) : DialogResult.No;
+            if (choice == DialogResult.Cancel || WorkPending) return;
+            await TakeOver(text, null, null, new Piloto.Desktop.WindowsApps.Budget(), saved, choice == DialogResult.Yes);
+            return;
+        }
+        if (!WorkPending && !Conversation.QuietRequest &&
+            Piloto.Local.Shortcuts.Spoken(text) is "abrir quadro salvo" or "abrir desenho salvo")
+        {
+            using var picker = new OpenFileDialog
+            {
+                Filter = InkArchive.Filter, Title = "Abrir quadro do Piloto", RestoreDirectory = true, CheckFileExists = true
+            };
+            if (picker.ShowDialog() != DialogResult.OK) return;
+            try { Driver.OpenArchive(picker.FileName); Finish("Quadro aberto."); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            { Finish("Não foi possível abrir o quadro. " + e.Message); }
+            return;
+        }
+        if (Driver.BoardCommand(text))
+        {
+            Finish(Tr("Done"));
+            return;
+        }
+        var memory = Piloto.Infrastructure.Memory.Command(text);
+        if (memory.Kind != Piloto.Infrastructure.Memory.Kind.None)
+        {
+            var store = Piloto.Infrastructure.Memory.Shared;
+            string reply;
+            switch (memory.Kind)
+            {
+                case Piloto.Infrastructure.Memory.Kind.Remember:
+                    reply = store.Remember(memory.Text) ? "Remembered." : "Nothing to remember.";
+                    break;
+                case Piloto.Infrastructure.Memory.Kind.Forget:
+                    reply = store.Forget(memory.Text) > 0 ? "Forgotten." : "Nothing to forget.";
+                    break;
+                case Piloto.Infrastructure.Memory.Kind.List:
+                    reply = store.Describe();
+                    break;
+                default:
+                    var count = store.Clear();
+                    reply = count > 0 ? $"Forgot {count} memories." : "Nothing remembered.";
+                    break;
+            }
+            Finish(reply);
+            return;
+        }
+        if (Piloto.Infrastructure.ConversationLog.Asks(text))
+        {
+            Finish(Piloto.Infrastructure.ConversationLog.Shared.Describe());
+            return;
+        }
+        if (Piloto.Infrastructure.ConversationLog.Forget(text))
+        {
+            var count = Piloto.Infrastructure.ConversationLog.Shared.Clear();
+            // A new conversation also starts a new ChatGPT thread when the thread is kept.
+            var thread = Connection.ClearThread();
+            Finish(count > 0 ? $"Forgot {count} earlier exchanges." + (thread ? " A new ChatGPT thread will start." : "")
+                : thread ? "A new ChatGPT thread will start." : "Nothing to forget.");
+            return;
+        }
         requestText = null;
         Piloto.Actions.Step? matched;
         try { matched = Shortcuts.Match(text, Context.Language, extras: true); }
@@ -219,9 +347,23 @@ internal sealed partial class ActionService : PilotService
         if (matched == null && !Connection.Configured() && pointing == null && !knownApp) { OpenSetup(text); return; }
         await TakeOver(text, matched, catalog, budget);
     }
+    internal async Task ResumeLastGame()
+    {
+        if (WorkPending) { Status = "Termine a atividade atual antes de retomar a partida."; return; }
+        InteractionArchive? previous;
+        try { previous = Driver.LastGame(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        { Status = "Não foi possível recuperar a partida. " + ex.Message; return; }
+        if (previous == null) { Status = "Não há partida pendente neste computador."; return; }
+        commands++;
+        recoveries = 0;
+        await TakeOver("retomar última partida", null, null, new Piloto.Desktop.WindowsApps.Budget(), previous, recovery: true);
+    }
+
     // The request takes over the bar: the previous one is interrupted, then it runs until it ends, fails or is replaced.
     async Task TakeOver(string text, Piloto.Actions.Step? matched, Piloto.Desktop.WindowsApps.Snapshot? catalog,
-        Piloto.Desktop.WindowsApps.Budget budget)
+        Piloto.Desktop.WindowsApps.Budget budget, InteractionArchive? saved = null, bool online = false, bool recovery = false,
+        Piloto.Agent.PausedTask? resume = null)
     {
         Connection.StopIdle();
         requestText = text;
@@ -239,7 +381,23 @@ internal sealed partial class ActionService : PilotService
         try
         {
             mine = epoch;
-            await Request(text, matched, catalog, budget, mine, token);
+            if (resume != null)
+            {
+                Freeze();
+                await Release(token);
+                token.ThrowIfCancellationRequested();
+                if (!CanResume(resume))
+                    throw new InvalidOperationException("A conexão mudou. Retome a tarefa novamente.");
+                await Connection.AskLive(resume.Request, resume);
+            }
+            else if (saved != null)
+            {
+                if (!recovery) Bar.Request = "";
+                Status = "Retomando partida…";
+                await Driver.RestoreGame(saved, online, token, recovery);
+                if (!online && !token.IsCancellationRequested && mine == epoch) Finish("Partida encerrada.");
+            }
+            else await Request(text, matched, catalog, budget, mine, token);
         }
         // catch (e) { if (token === epoch) stop(e.message); } — a replaced or stopped request stays quiet.
         catch (Exception e) when (mine == epoch && source == request)
@@ -260,13 +418,21 @@ internal sealed partial class ActionService : PilotService
             request.Dispose();
         }
     }
+    internal async Task ResumeGame(InteractionArchive saved, string feedback)
+    {
+        if (!Connection.CodexSelected || Connection.Connect() is not Piloto.Models.Subscription client)
+            throw new InvalidOperationException("Conecte o ChatGPT para continuar a partida.");
+        await client.ResumeGame(saved, feedback);
+    }
+
     /// <summary>Ends the request, the live session and the microphone; <c>message</c> goes to the status.</summary>
     internal void StopAll(string message = "")
     {
         recoveries = 0;
         requestText = null;
-        // Stop, Esc, a takeover, a guard pause or an error ends the agent goal.
+        // Stop, Esc, a takeover, a guard pause or an error ends the agent goal and the watch.
         Agent.EndGoal();
+        StopWatch();
         // A delegated goal ends with its reason, and the live conversation's voice stops (the session stays).
         Conversation.GoalStopped(message);
         if (message.Length > 0) Log("stop: " + message);
@@ -288,21 +454,47 @@ internal sealed partial class ActionService : PilotService
         if (current.Valid) last = current;
         else if (!last.Valid) last = default;
     }
+    internal nint ObservedWindow { get; private set; }
+
     /// <summary>Freezes the request's target on the last app seen in the foreground.</summary>
     internal void Freeze()
     {
+        Driver.ResetKeyboardTarget();
+        ObservedWindow = 0;
         Track();
         frozen = last; target = frozen.Window;
     }
+    /// <summary>
+    /// Types a dictated phrase into the app the user was in (no review: the speech is the request). The text is split
+    /// like the type action and typed in order, checking the stop signal between chunks.
+    /// </summary>
+    internal async Task Dictate(string text, CancellationToken token)
+    {
+        Freeze();
+        await Release(token);
+        // Never type into the bar itself: without the focus back, nothing is typed.
+        if (GetForegroundWindow() == Context.Window.Handle) { Status = Tr("Couldn’t give the focus back to the app."); return; }
+        using var recipient = ((IDesktop)Driver).BeginKeyboard();
+        foreach (var chunk in Handlers.TypeHandler.Chunks(text, 60))
+        {
+            token.ThrowIfCancellationRequested();
+            ((IDesktop)Driver).Type(chunk);
+            await Task.Delay(12, token);
+        }
+    }
+
     /// <summary>
     /// Pointer mode (pointerMode): saves it in the preferences and applies it at once; an unknown mode throws ArgumentException.
     /// </summary>
     internal void ApplyPointerMode(string mode)
     {
+        if (source != null || approval != null) throw new InvalidOperationException("Finish the current action before switching pointers.");
         if (mode != InputGuard.Mode(mode)) throw new ArgumentException("Unknown pointer tolerance.");
         var next = (JsonObject)Config.DeepClone();
         next["pointerMode"] = mode;
+        next["independentPointer"] = mode == "independent";
         Context.PreferencesFile.Save(next);
+        Driver.ResetKeyboardTarget();
         Context.Config = next; PointerMode = mode;
     }
     /// <summary>

@@ -141,6 +141,8 @@ internal static partial class Scenarios
             open!.Progress("Passo concluído: abrir");
             Check((string?)Last("c")?["response"]!["andamento"] == "Passo concluído: abrir" && (bool?)Last("c")?["willContinue"] == true,
                 "progress on the same call");
+            Check((string?)Last("c")?["scheduling"] == "SILENT" && LiveConversation.Instructions("pt").Contains("fale uma única vez"),
+                "silent progress and one spoken result");
             Call("d", "desktop", new JsonObject { ["steps"] = JsonNode.Parse("""[{"action":"scroll","dy":300}]""") });
             await Ticks();
             Check(acted.Count == 1 && ((string?)Last("d")?["response"]!["output"] ?? "").Contains("agente está trabalhando"),
@@ -172,6 +174,39 @@ internal static partial class Scenarios
             await Ticks();
             Check(commands.SequenceEqual(["stop", "stop"]), "the local command survives the model's answer");
             ws.Push(new { serverContent = new { turnComplete = true } });
+            busy = false;
+            var picks = new List<string>();
+            cb.BoardInput = text => { picks.Add(text); return true; };
+            busy = true;
+            ws.Push(new { serverContent = new { inputTranscription = new { text = "Tesoura" } } });
+            ws.Push(AudioEvent(new byte[960]));
+            ws.Push(new { serverContent = new { turnComplete = true } });
+            await Ticks();
+            Check(picks.SequenceEqual(["Tesoura"]), "a spoken option reaches a waiting board while busy");
+            ws.Push(new { serverContent = new { inputTranscription = new { text = "Marte" } } });
+            Call("pick", "delegar_ao_agente", new JsonObject { ["objetivo"] = "selecionar Marte" });
+            ws.Push(new { serverContent = new { turnComplete = true } });
+            await Ticks();
+            Check(picks.SequenceEqual(["Tesoura", "Marte"]) && (string?)Last("pick")?["scheduling"] == "SILENT" &&
+                ((string?)Last("pick")?["response"]!["status"])?.StartsWith("Escolha recebida", StringComparison.Ordinal) == true,
+                "a delegated option reaches the pending question only once");
+            cb.BoardInput = _ => false;
+            busy = false;
+            var points = new List<string>();
+            cb.PointRequested = points.Add;
+            ws.Push(new { serverContent = new { inputTranscription = new { text = "Me mostra onde está o arquivo " } } });
+            ws.Push(new { serverContent = new { inputTranscription = new { text = "Relatorio.pdf na minha tela?" } } });
+            ws.Push(AudioEvent(new byte[960]));
+            ws.Push(new { serverContent = new { turnComplete = true } });
+            await Ticks();
+            Check(points.SequenceEqual(["Relatorio.pdf"]), "a spoken answer alone still produces a visual request");
+            ws.Push(new { serverContent = new { inputTranscription = new { text = "Onde está o arquivo Outro.pdf?" } } });
+            Call("pointed", "delegar_ao_agente", new JsonObject { ["objetivo"] = "desenhe", ["contexto"] = "azul" });
+            await Ticks();
+            busy = false;
+            ws.Push(new { serverContent = new { turnComplete = true } });
+            await Ticks();
+            Check(points.Count == 1, "do not duplicate a delegation");
             // goAway while a delegation is open: reconnect with the resumption handle; the old call's result becomes text.
             busy = false; open = null;
             Call("g", "delegar_ao_agente", new JsonObject { ["objetivo"] = "desenhe", ["contexto"] = "azul" });
@@ -185,6 +220,9 @@ internal static partial class Scenarios
             Check((string?)next.Sent[0]["setup"]!["sessionResumption"]!["handle"] == "h1", "resumes with the handle");
             next.Push(new { setupComplete = new { } });
             await Ticks();
+            int sent = next.Sent.Count;
+            old.Progress("Etapa intermediária");
+            Check(next.Sent.Count == sent, "reconnecting cannot turn a progress note into speech");
             old.Finish("Pronto.", false);
             Check((string?)next.Sent.LastOrDefault()?["realtimeInput"]?["text"] == "Resultado do agente: Pronto.",
                 "an older call's result is told as text");

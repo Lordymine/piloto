@@ -12,7 +12,7 @@ namespace Piloto.DesktopTests;
 partial class TestPilot
 {
     /// <summary>
-    /// On Shown, runs the seven checks of the agent loop (continuation until STATUS: done and the plan panel, question, idle
+    /// On Shown, runs the checks of the agent loop (continuation until STATUS: done and the plan panel, question, idle
     /// continuations, step limit, Stop with a pending continuation, time limit, mode off).
     /// </summary>
     public void TestAgent()
@@ -90,6 +90,42 @@ partial class TestPilot
                 BeginGoal("outro");
                 Assert(shownPlan.Length == 0 && !view.Visible, "new goal clears the plan");
                 EndGoal();
+
+                StopAll();
+                var originalFile = Context.PreferencesFile;
+                var folder = Directory.CreateTempSubdirectory();
+                try
+                {
+                    Context.PreferencesFile = new Preferences(Path.Combine(folder.FullName, "preferences.json"));
+                    next = cb => fake = new FakeLive(cb, (self, _) =>
+                    {
+                        self.Callbacks.Plan!(Plan(("Primeira etapa", "done"), ("Segunda etapa", "active")));
+                        return Task.CompletedTask;
+                    });
+                    await Run("confira o roteiro privado");
+                    var old = fake;
+                    await Run("pausar tarefa roteiro");
+                    var saved = new PausedTasks(folder.FullName).Read().Single();
+                    Assert(old.Closes > 0 && agentGoal == null && saved.Request == "confira o roteiro privado" &&
+                        saved.Plan.Length == 2, "pause closes client and persists text and plan");
+                    await Run("listar tarefas");
+                    Assert(status.Text.Contains("roteiro") && old.Asked.Count == 1, "list stays local");
+                    Context.Config["customBaseUrl"] = "https://changed.invalid";
+                    await Run("retomar tarefa roteiro");
+                    Assert(fake == old && status.Text.Contains("original"), "changed gateway cannot resume");
+                    Context.Config.Remove("customBaseUrl");
+                    next = cb => fake = new FakeLive(cb, (self, _) => Task.CompletedTask);
+                    await Run("retomar tarefa roteiro");
+                    Assert(fake != old && fake.Asked.Single()!.EndsWith(saved.Request, StringComparison.Ordinal) &&
+                        agentGoal?.Request == saved.Request && shownPlan.SequenceEqual(saved.Plan), "fresh client restores plan");
+                    await Run("pausar tarefa");
+                    Assert(new PausedTasks(folder.FullName).Read().Single().Request == saved.Request, "second pause preserves original request");
+                    await Run("retomar tarefa roteiro");
+                    fake.Callbacks.Done("Pronto.\nSTATUS: done");
+                    await Settle(() => agentGoal == null);
+                    Assert(new PausedTasks(folder.FullName).Read().Length == 0, "done retires saved task");
+                }
+                finally { StopAll(); Context.PreferencesFile = originalFile; folder.Delete(true); }
 
                 // 2. A question stops the loop even with steps left.
                 StopAll();

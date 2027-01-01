@@ -12,7 +12,17 @@ internal sealed class MoveHandler : StepHandler
     /// <inheritdoc/>
     internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
-        if (step.x != null) await context.MoveTo(step);
+        if (step.x != null)
+        {
+            await context.MoveTo(step);
+            if (context.Mode == "independent")
+            {
+                context.Observed = context.Check();
+                await context.Park();
+                context.Check();
+                context.Desktop.Hover();
+            }
+        }
         return await context.Settle(step);
     }
 }

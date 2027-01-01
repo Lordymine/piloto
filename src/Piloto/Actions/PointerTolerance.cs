@@ -17,7 +17,8 @@ internal static class PointerTolerance
         if (PilotContext.Isolated) return InputGuard.Mode(null);
         var file = new Preferences();
         var saved = file.Load();
-        if (LocalServices.Text(saved["pointerMode"]) is string mode) return InputGuard.Mode(mode);
+        if (LocalServices.Text(saved["pointerMode"]) is string mode)
+            return mode == "standard" && saved["independentPointer"] == null ? "independent" : InputGuard.Mode(mode);
         try
         {
             if (File.Exists(PointerFile))
@@ -30,7 +31,7 @@ internal static class PointerTolerance
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return InputGuard.Mode(Environment.GetEnvironmentVariable("PILOTO_POINTER_MODE"));
+        return InputGuard.Mode(Environment.GetEnvironmentVariable("PILOTO_POINTER_MODE") ?? "independent");
     }
 
     /// <summary>Writes a tolerance to a file (the old pointer.txt format, for the migration tests).</summary>

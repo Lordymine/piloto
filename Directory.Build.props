@@ -6,7 +6,7 @@
 
   <!-- Identity and version (SemVer) -->
   <PropertyGroup>
-    <Version>0.0.1-alpha</Version>
+    <Version>0.0.2-alpha</Version>
     <Product>Piloto</Product>
     <Company>Rafael Oliveira</Company>
     <!-- No "+commit hash" in the informational version: the General page shows just "Piloto 0.0.1-alpha". -->

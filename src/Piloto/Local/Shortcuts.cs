@@ -55,6 +55,56 @@ internal static class Shortcuts
 /// </summary>
 internal sealed class LocalCommands(Func<long>? clock = null)
 {
+    // Explicit creation requests go to the model. A colon after "na tela" keeps the literal note shortcut.
+    // A new overlay can start immediately. Preserve the tool path for work inside
+    // other applications, edits, locating things and tasks that require several actions.
+    static bool NewOverlay(string spoken, bool implied = false)
+    {
+        if (Regex.IsMatch(spoken, @"\b(?:arquivo|pasta|onde|aponte|marque|destaque|salve|exporte|envie|abra|pesquise|procure|altere|adicione|apague|remova|continue|existente|anterior|por cima desse|execute|inicie|digite|acesse|navegue|sem animacao)\b"))
+            return false;
+        if (Regex.IsMatch(spoken, @"\b(?:no|na|pelo|pela|tela do|tela da|usando o|usando a) (?:paint|word|excel|powerpoint|canva|figma|photoshop|navegador|site|documento|aplicativo|programa|editor|planilha)\b"))
+            return false;
+        return implied || Regex.IsMatch(spoken, @"\b(?:(?:na|sobre a) (?:minha |sua )?tela|no quadro|no desktop|ao vivo|em tempo real)\b");
+    }
+
+    const string Request = @"^(?:por favor,? )?(?:(?:pode|poderia|consegue) |(?:quero|preciso) que (?:voce )?)?";
+    const string DrawVerb = @"(?:desenhe|desenha|desenhar|trace|ilustre)";
+    const string Interactive = @"\b(?:interativ[ao]s?|campos? de (?:texto|respostas?)|para (?:eu )?digitar|resposta digitada|jogos?|jogar|quiz|contagem regressiva|temporizador|timer|cronometrad[ao]s?|clicar|clicaveis|clicavel|arrastar|arraste|escolher|botoes|desafio|quebra-cabeca|com fisica|anime|animar|animacao|animacoes|em movimento|quicando|saltitando|orbitando|em orbita|vai e volta|se movendo)\b";
+
+    // An invitation to play together is enough to start an overlay. Requests involving
+    // another application, existing content or external actions stay on the regular path.
+    static bool PlayTogether(string spoken)
+    {
+        if (!Regex.IsMatch(spoken, Request + @"(?:(?:vamos|bora|vamo|podemos|que tal|a gente pode|quero) (?:jogar|brincar de|disputar|fazer um quiz)|(?:jogue|joga|brinque|brinca) comigo|(?:vamos|bora|que tal) (?:um quiz|uma partida de|um jogo de)|(?:crie|monte|faca|invente) (?:um |uma )?(?:jogo|quiz|desafio) (?:para|pra) (?:nos|(?:a )?gente|eu) jogar)\b"))
+            return false;
+        if (Regex.IsMatch(spoken, @"\b(?:fora|lixo|lixeira|computador|app|steam|navegador|online|site|chrome|edge|firefox|console|instalado|instale|baixe|baixar|abra|abrir|servidor|multiplayer|link|apostas?|dinheiro|so por voz|apenas por voz|sem (?:tela|desenho|quadro|interface)|por texto|no chat)\b|https?://"))
+            return false;
+        return NewOverlay(spoken, implied: true);
+    }
+
+    internal static bool InteractsLive(string text)
+    {
+        var spoken = Shortcuts.Spoken(text);
+        if (PlayTogether(spoken)) return true;
+        if (Regex.IsMatch(spoken, Request + @"(?:desenhe|desenha|crie|monte|faca|gere) (?:(?:na tela|no quadro) )?(?:ao vivo|em tempo real)\b"))
+            return Regex.IsMatch(spoken, Interactive) || Regex.IsMatch(spoken, @"\b(?:clique|botao|fisica)\b");
+        return Regex.IsMatch(spoken, Request + @"(?:" + DrawVerb + @"|anime|animar|crie|criar|monte|montar|faca|fazer|gere) ") &&
+            NewOverlay(spoken) && Regex.IsMatch(spoken, Interactive);
+    }
+
+    internal static bool DrawsLive(string text)
+    {
+        var spoken = Shortcuts.Spoken(text);
+        if (Regex.IsMatch(spoken, Request + @"(?:escreva|escreve|escrever|crie|monte|gere|faca) ") &&
+            NewOverlay(spoken) && Regex.IsMatch(spoken, @"\b(?:com|sobre|em) (?:um )?fundo\b")) return true;
+        if (!Regex.IsMatch(spoken, Request + DrawVerb + " ")) return false;
+        if (Regex.IsMatch(spoken, Request + DrawVerb + @" (?:(?:na tela|no quadro|sobre a tela) )?(?:ao vivo|em tempo real)\b")) return true;
+        return NewOverlay(spoken) && !Regex.IsMatch(spoken, @"\b(?:seta|botao|clique)\b");
+    }
+
+    internal static bool WritesOnScreen(string text) => Regex.IsMatch(Shortcuts.Spoken(text),
+        @"^(?:por favor,? )?(?:escreva|escreve|escrever|crie|gere|monte|faca) (?:(?:ao vivo|em tempo real) (?:na tela|no quadro)|(?:na tela|no quadro|sobre a tela) (?:ao vivo|em tempo real|(?:um|uma) (?:lista|resumo|poema|poesia|frase|texto|lembrete|roteiro|checklist|receita|mensagem|historia)\b))");
+
     long Now => clock?.Invoke() ?? Environment.TickCount64;
     long at;
     int direction;
@@ -77,6 +127,18 @@ internal sealed class LocalCommands(Func<long>? clock = null)
             (StepRules.Spoken(raw) is "a little more" or "a bit more" or "scroll a little more" || extras
                 && Shortcuts.Spoken(raw) is "um pouco mais" or "mais um pouco"))
             return new Step("scroll", dy: prior * 200);
+        if (WritesOnScreen(raw)) return null;
+        if (extras)
+        {
+            var spoken = Shortcuts.Spoken(raw);
+            if (Regex.IsMatch(spoken, @"^(?:por favor,? )?(?:(?:vamos|bora|quero|podemos|vamo|que tal|a gente) )?(?:(?:jogar|jogue|joga|iniciar|inicie|abra|abre|abrir|play|let's play) )?(?:(?:um jogo de|uma partida de|um|o) )?(?:pedra,? papel,? (?:e )?tesoura|jo ?ken ?po|rock,? paper,? scissors)(?: comigo| com voce| aqui| na tela| no piloto|,? por favor| de novo)*$"))
+                return new Step("board", "rock_paper_scissors");
+            if (Regex.IsMatch(spoken, @"^(?:por favor,? )?(?:(?:vamos|bora|quero|podemos|vamos la|vamo|que tal|a gente) )?(?:(?:jogar|jogue|joga|iniciar|inicie|abra|abre|abrir|desenhe|desenha|play|let's play) )?(?:(?:um|o|uma partida de|um tabuleiro de) )?(?:jogo da velha|tic[ -]?tac[ -]?toe)(?: comigo| com voce| aqui| na tela| no piloto|,? por favor| de novo)*$"))
+                return new Step("board", "tic_tac_toe");
+            var note = Regex.Match(raw, @"^\s*(?:quadro\s*:\s*|(?:escreva no quadro|anote na tela|escreva na tela|escreve na tela|escreva sobre a tela)(?:\s*:\s*|\s+))(.+)$",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (note.Success) return new Step("board", note.Groups[1].Value);
+        }
         // The Portuguese volume phrases, with the other Portuguese extras.
         return StepRules.Local(raw, language) ?? (extras ? VolumeControl.Phrase(raw) ?? Extra(raw) : null);
     }

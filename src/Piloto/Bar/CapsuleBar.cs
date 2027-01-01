@@ -38,6 +38,8 @@ internal sealed partial class CapsuleBar
 
     /// <summary>The capsule's width in 96-dpi units.</summary>
     internal const int CapsuleWidth = 500;
+    internal bool Slim { get; private set; }
+    internal int DisplayWidth => Slim ? barState == BarState.Ready ? 256 : 178 : CapsuleWidth;
     /// <summary>The header row's height in 96-dpi units (also the Working header).</summary>
     internal const int HeaderHeight = 64;
 

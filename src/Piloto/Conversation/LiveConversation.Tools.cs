@@ -13,6 +13,7 @@ internal sealed partial class LiveConversation
         var name = Str(call["name"]) ?? "";
         var args = call["args"] as JsonObject ?? [];
         if (id == null || !seen.Add(id)) return;
+        usedTool = true;
         int mine = Connections;
         cb.Log("live conversation: tool " + name);
         switch (name)
@@ -103,6 +104,12 @@ internal sealed partial class LiveConversation
     {
         var goal = Js.Trim(Str(args["objetivo"]) ?? "");
         var context = Str(args["contexto"]) is string c && Js.Trim(c).Length > 0 ? Js.Trim(c) : null;
+        if (boardSpeech.Length > 0 && cb.BoardInput(boardSpeech))
+        {
+            boardSpeech = "";
+            Reply(id, name, new JsonObject { ["status"] = "Escolha recebida. Aguarde a atualização da tela." }, "SILENT");
+            return;
+        }
         if (goal.Length == 0) { Reply(id, name, new JsonObject { ["erro"] = "Informe o objetivo." }, "WHEN_IDLE"); return; }
         if (cb.AgentBusy())
         {

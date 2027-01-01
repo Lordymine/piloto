@@ -1,0 +1,266 @@
+[
+  {
+    "marks": [
+      {
+        "action": "text",
+        "text": "CAÇA AO TESOURO",
+        "x": 335,
+        "y": 185,
+        "size": 42,
+        "color": "#FFD166"
+      },
+      {
+        "action": "text",
+        "text": "Turno {turn} de 3",
+        "x": 300,
+        "y": 300,
+        "size": 26,
+        "color": "#A5B4FC"
+      },
+      {
+        "action": "text",
+        "text": "Pontos {score}",
+        "x": 570,
+        "y": 300,
+        "size": 26,
+        "color": "#6EE7B7"
+      },
+      {
+        "action": "text",
+        "text": "Escolha um tesouro!",
+        "x": 375,
+        "y": 420,
+        "size": 28,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "text",
+        "text": "Rubi • 2 pts",
+        "x": 145,
+        "y": 570,
+        "size": 30,
+        "color": "#FF6688"
+      },
+      {
+        "action": "text",
+        "text": "Coroa • 3 pts",
+        "x": 410,
+        "y": 570,
+        "size": 30,
+        "color": "#FFD166"
+      },
+      {
+        "action": "text",
+        "text": "Pérola • 1 pt",
+        "x": 685,
+        "y": 570,
+        "size": 30,
+        "color": "#67E8F9"
+      }
+    ],
+    "targets": [
+      {
+        "id": "Rubi de dois pontos",
+        "x": 125,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 2,
+        "next": 1
+      },
+      {
+        "id": "Coroa de três pontos",
+        "x": 390,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 3,
+        "next": 1
+      },
+      {
+        "id": "Pérola de um ponto",
+        "x": 665,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 1,
+        "next": 1
+      }
+    ]
+  },
+  {
+    "marks": [
+      {
+        "action": "text",
+        "text": "CAÇA AO TESOURO",
+        "x": 335,
+        "y": 185,
+        "size": 42,
+        "color": "#FFD166"
+      },
+      {
+        "action": "text",
+        "text": "Turno {turn} de 3",
+        "x": 300,
+        "y": 300,
+        "size": 26,
+        "color": "#A5B4FC"
+      },
+      {
+        "action": "text",
+        "text": "Pontos {score}",
+        "x": 570,
+        "y": 300,
+        "size": 26,
+        "color": "#6EE7B7"
+      },
+      {
+        "action": "text",
+        "text": "Escolha um tesouro!",
+        "x": 375,
+        "y": 420,
+        "size": 28,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "text",
+        "text": "Diamante • 3 pts",
+        "x": 145,
+        "y": 570,
+        "size": 30,
+        "color": "#67E8F9"
+      },
+      {
+        "action": "text",
+        "text": "Moeda • 1 pt",
+        "x": 410,
+        "y": 570,
+        "size": 30,
+        "color": "#FFD166"
+      },
+      {
+        "action": "text",
+        "text": "Esmeralda • 2 pts",
+        "x": 685,
+        "y": 570,
+        "size": 30,
+        "color": "#6EE7B7"
+      }
+    ],
+    "targets": [
+      {
+        "id": "Diamante de três pontos",
+        "x": 125,
+        "y": 535,
+        "w": 240,
+        "h": 110,
+        "points": 3,
+        "next": 2
+      },
+      {
+        "id": "Moeda de um ponto",
+        "x": 390,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 1,
+        "next": 2
+      },
+      {
+        "id": "Esmeralda de dois pontos",
+        "x": 665,
+        "y": 535,
+        "w": 260,
+        "h": 110,
+        "points": 2,
+        "next": 2
+      }
+    ]
+  },
+  {
+    "marks": [
+      {
+        "action": "text",
+        "text": "CAÇA AO TESOURO",
+        "x": 335,
+        "y": 185,
+        "size": 42,
+        "color": "#FFD166"
+      },
+      {
+        "action": "text",
+        "text": "Turno {turn} de 3",
+        "x": 300,
+        "y": 300,
+        "size": 26,
+        "color": "#A5B4FC"
+      },
+      {
+        "action": "text",
+        "text": "Pontos {score}",
+        "x": 570,
+        "y": 300,
+        "size": 26,
+        "color": "#6EE7B7"
+      },
+      {
+        "action": "text",
+        "text": "Escolha o último tesouro!",
+        "x": 345,
+        "y": 420,
+        "size": 28,
+        "color": "#FFFFFF"
+      },
+      {
+        "action": "text",
+        "text": "Anel • 1 pt",
+        "x": 145,
+        "y": 570,
+        "size": 30,
+        "color": "#F9A8D4"
+      },
+      {
+        "action": "text",
+        "text": "Safira • 2 pts",
+        "x": 410,
+        "y": 570,
+        "size": 30,
+        "color": "#60A5FA"
+      },
+      {
+        "action": "text",
+        "text": "Cálice • 3 pts",
+        "x": 685,
+        "y": 570,
+        "size": 30,
+        "color": "#FFD166"
+      }
+    ],
+    "targets": [
+      {
+        "id": "Anel de um ponto",
+        "x": 125,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 1
+      },
+      {
+        "id": "Safira de dois pontos",
+        "x": 390,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 2
+      },
+      {
+        "id": "Cálice de três pontos",
+        "x": 665,
+        "y": 535,
+        "w": 220,
+        "h": 110,
+        "points": 3
+      }
+    ]
+  }
+]

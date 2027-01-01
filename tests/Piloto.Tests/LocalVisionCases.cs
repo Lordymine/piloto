@@ -178,6 +178,21 @@ internal static partial class Scenarios
         Check(images.SequenceEqual(["[\"abc\"]"]), "only the latest frame");
         Check(EventsAre(events, steps, "At the next heading") && !client.History.Any(m => m["images"] != null), "events and history");
     });
+    static Task OllamaPromptContext() => Serial(async () =>
+    {
+        var (client, calls, _) = Ollama([JsonNode.Parse("""{"answer":"Done","steps":[]}""")], cb =>
+        {
+            cb.Provider = "ollama";
+            cb.Memory = "fact kept";
+            cb.Skills = "skill text";
+            cb.Recap = "earlier exchange";
+        });
+        await client.Ask("anything");
+        var system = (string?)calls[0]["messages"]!.AsArray()[0]!["content"];
+        Check(system != null && system.Contains("fact kept") && system.Contains("skill text")
+            && system.Contains("earlier exchange"), "memory, skills and recap reach the local prompt");
+    });
+
     static Task OllamaHints() => Serial(async () =>
     {
         foreach (var provider in new[] { "ollama", "studio" })

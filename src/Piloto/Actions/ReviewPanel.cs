@@ -232,7 +232,8 @@ internal sealed class ReviewPanel : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        var area = Screen.PrimaryScreen!.WorkingArea;
+        // On the monitor of the target (multi-monitor), not always the primary one.
+        var area = Screen.FromPoint(Avoid ?? Point.Empty).WorkingArea;
         // Answering a panel over the target leaves the pointer on it; the hover highlight then changes the compared
         // patch and the approved click stops with "The target changed".
         Location = Place(area, Size, Avoid);

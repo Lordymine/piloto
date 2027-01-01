@@ -127,12 +127,47 @@ internal sealed partial class CapsuleBar
         bool changed = show && detail.Text != text;
         if (changed) detail.Text = text;
         bool rowState = barState is BarState.Ready or BarState.Listening;
+        bool previousSlim = Slim;
+        Slim = !show && !planned && !Suggestions.Available && prompt.TextLength == 0 &&
+            Actions.Proposal == null && !Conversation.Conversing && !Voice.ClientMicOn &&
+            (barState is BarState.Working or BarState.Listening || barState == BarState.Ready && !busy);
+        stop.Caption = Slim ? null : Piloto.App.PilotContext.Tr("Stop · Esc");
+        if (Slim)
+        {
+            LayoutSlim(listening);
+            Frame.Reshape([], previous != barState || !previousSlim);
+            Finish(previous, rowState);
+            return;
+        }
         string line = LayoutHeader(listening, busy, rowState);
         capsuleHeight = Math.Max(HeaderHeight, LayoutBody(show, planned, rowState, changed, line));
         bool chipsShown = Suggestions.Wanted && barState == BarState.Ready && !show && !planned && prompt.TextLength == 0;
         var boxes = Suggestions.Layout(chipsShown, capsuleHeight, dpi);
-        Frame.Reshape(boxes, previous != barState);
+        Frame.Reshape(boxes, previous != barState || previousSlim);
         Finish(previous, rowState);
+    }
+
+    // Preserve the expanded layout whenever there is a request, a proposal, shared-screen disclosure or a result.
+    void LayoutSlim(bool listening)
+    {
+        capsuleHeight = 38;
+        bool ready = barState == BarState.Ready;
+        Canvas.ClearLines();
+        Suggestions.Layout(false, capsuleHeight, dpi);
+        Status.Show(false);
+        detail.Visible = planView.Visible = dismissButton.Visible = resume.Visible = yes.Visible = false;
+        gear.Visible = logo.Visible = ready;
+        prompt.Visible = barState != BarState.Working;
+        Mic.Button.Visible = barState != BarState.Working;
+        Mic.ShowIcon(listening);
+        stop.Visible = barState == BarState.Working;
+        Position(logo, 10, 10, 18, 18);
+        Position(gear, DisplayWidth - 65, 4, 30, 30);
+        Position(Mic.Button, DisplayWidth - 34, 4, 30, 30);
+        Position(stop, DisplayWidth - 34, 4, 30, 30);
+        Position(prompt, 34, 8, DisplayWidth - (ready ? 99 : 69), 22);
+        prompt.PlaceholderText = ready ? Piloto.App.PilotContext.Tr("What should we do?") : Piloto.App.PilotContext.Tr("Listening");
+        ribbon.AccessibleDescription = ready ? Status.ActiveModel() : Piloto.App.PilotContext.Tr(listening ? "Listening" : "Working");
     }
 
     // ---- the header row of each state ----

@@ -1,4 +1,4 @@
-// A capture of the primary screen as the models receive it.
+// A capture of the whole desktop as the models receive it.
 using Piloto.Infrastructure;
 namespace Piloto.Actions;
 
@@ -23,6 +23,17 @@ internal sealed class CapturedFrame(Bitmap image, Bitmap? pointerless = null)
     /// <summary>The same capture without the pointer, encoded the same way.</summary>
     internal Bitmap Clean => pointerless == null ? Seen
         : clean ??= new Bitmap(new MemoryStream(Convert.FromBase64String(Piloto.Desktop.Capture.JpegDataUrl(pointerless).Split(',')[1])));
+    /// <summary>The frame's image inside a region of it, in pixels (clamped to the image); a frame with no pointerless copy.</summary>
+    internal CapturedFrame Crop(Rectangle region)
+    {
+        var area = Rectangle.Intersect(region, new Rectangle(Point.Empty, image.Size));
+        if (area == new Rectangle(Point.Empty, image.Size)) return this;
+        if (area.Width < 1 || area.Height < 1) return this;
+        var cropped = new Bitmap(area.Width, area.Height);
+        using (var g = Graphics.FromImage(cropped)) g.DrawImage(image, new Rectangle(Point.Empty, area.Size), area, GraphicsUnit.Pixel);
+        return new CapturedFrame(cropped);
+    }
+
     /// <summary>Two frames are equal when the JPEG data URL is the same (ordinal comparison).</summary>
     public override bool Equals(object? obj) => obj is CapturedFrame other
         && (ReferenceEquals(this, other) || string.Equals(other.Url, Url, StringComparison.Ordinal));

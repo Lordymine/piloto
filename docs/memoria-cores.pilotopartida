@@ -1,0 +1,1549 @@
+{
+  "Version": 1,
+  "Scenes": [
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Memória · qual cor fica no meio?",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 744,
+          "y": 601,
+          "text": "Começar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Começar",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Memorize as cores · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 744,
+          "y": 601,
+          "text": "Já memorizei",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Já memorizei",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "next": 2
+        }
+      ],
+      "after": {
+        "ms": 4000,
+        "next": 2
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Qual era a cor do meio? · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 620,
+          "y": 421,
+          "text": "Verde",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 745,
+          "y": 421,
+          "text": "Azul",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 870,
+          "y": 421,
+          "text": "Amarelo",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Verde",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 4,
+          "points": 0
+        },
+        {
+          "id": "Azul",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 4,
+          "points": 0
+        },
+        {
+          "id": "Amarelo",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 3,
+          "points": 1
+        }
+      ],
+      "after": {
+        "ms": 8000,
+        "next": 5
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Acertou! · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Era amarelo · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Tempo esgotado · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Memorize as cores · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 744,
+          "y": 601,
+          "text": "Já memorizei",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Já memorizei",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "next": 7
+        }
+      ],
+      "after": {
+        "ms": 4000,
+        "next": 7
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Qual era a cor do meio? · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 620,
+          "y": 421,
+          "text": "Verde",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 745,
+          "y": 421,
+          "text": "Azul",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 870,
+          "y": 421,
+          "text": "Amarelo",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Verde",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 8,
+          "points": 1
+        },
+        {
+          "id": "Azul",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 9,
+          "points": 0
+        },
+        {
+          "id": "Amarelo",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 9,
+          "points": 0
+        }
+      ],
+      "after": {
+        "ms": 8000,
+        "next": 10
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Acertou! · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Era verde · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Tempo esgotado · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Memorize as cores · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 744,
+          "y": 601,
+          "text": "Já memorizei",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Já memorizei",
+          "x": 670,
+          "y": 560,
+          "w": 148,
+          "h": 82,
+          "next": 12
+        }
+      ],
+      "after": {
+        "ms": 4000,
+        "next": 12
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Qual era a cor do meio? · {seconds} s",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 620,
+          "y": 421,
+          "text": "Verde",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 745,
+          "y": 421,
+          "text": "Azul",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 870,
+          "y": 421,
+          "text": "Amarelo",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Verde",
+          "x": 565,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 14,
+          "points": 0
+        },
+        {
+          "id": "Azul",
+          "x": 690,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 13,
+          "points": 1
+        },
+        {
+          "id": "Amarelo",
+          "x": 815,
+          "y": 380,
+          "w": 110,
+          "h": 82,
+          "next": 14,
+          "points": 0
+        }
+      ],
+      "after": {
+        "ms": 8000,
+        "next": 15
+      }
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Acertou! · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Era azul · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    },
+    {
+      "marks": [
+        {
+          "action": "text",
+          "x": 570,
+          "y": 238,
+          "text": "Tempo esgotado · Pontos {score}",
+          "size": 24,
+          "backing": "system",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 588,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#73E3A8",
+          "fill": "#73E3A8",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 710,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#4DCCFF",
+          "fill": "#4DCCFF",
+          "speed": 3
+        },
+        {
+          "action": "ellipse",
+          "x": 832,
+          "y": 355,
+          "w": 67,
+          "h": 116,
+          "color": "#F4BE44",
+          "fill": "#F4BE44",
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 660,
+          "y": 601,
+          "text": "Repetir",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        },
+        {
+          "action": "box",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "width": 2,
+          "color": "#56D6E9",
+          "fill": "#142736",
+          "speed": 3
+        },
+        {
+          "action": "text",
+          "x": 830,
+          "y": 601,
+          "text": "Terminar",
+          "color": "#FFFFFF",
+          "size": 21,
+          "speed": 3
+        }
+      ],
+      "targets": [
+        {
+          "id": "Repetir",
+          "x": 585,
+          "y": 560,
+          "w": 150,
+          "h": 82,
+          "deal": [
+            1,
+            6,
+            11
+          ]
+        },
+        {
+          "id": "Terminar",
+          "x": 755,
+          "y": 560,
+          "w": 150,
+          "h": 82
+        }
+      ]
+    }
+  ],
+  "Index": 0,
+  "Turn": 1,
+  "Score": 0,
+  "Scored": true,
+  "History": [],
+  "Request": "Jogo de memória das cores",
+  "OffsetX": 0,
+  "OffsetY": 0,
+  "PadSize": {
+    "Width": 0,
+    "Height": 0
+  }
+}

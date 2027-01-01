@@ -40,8 +40,9 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
     internal const int Timeout = 1850;
     static readonly HashSet<string> Roles = ["button", "link", "tab", "checkbox", "radio", "menuitem", "switch"];
     // The agent's extra roles, accepted only in a reply to an extended snapshot.
-    static readonly HashSet<string> AgentRoles = [.. Roles, "textbox", "combobox", "listitem", "treeitem", "menu"];
+    static readonly HashSet<string> AgentRoles = [.. Roles, "textbox", "combobox", "slider", "listitem", "treeitem", "menu"];
     static bool Token(string? value) => value != null && Regex.IsMatch(value, @"^[a-f0-9]{64}\z");
+
     readonly Func<HelperCommand, IHelperChild>? start = start ?? (OperatingSystem.IsWindows() ? ProcessChild.Start : null);
 
     /// <summary>Validates a control coming from the helper (basic roles); null when invalid.</summary>
@@ -68,11 +69,19 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
             || list.Count > 96) return null;
         var controls = list.Select(c => Item(c, extended)).OfType<Map.Entry>().ToArray();
         if (controls.Select(c => c.Id).Distinct().Count() != controls.Length) return null;
-        return new Snapshot(LocalServices.Text(o["window"])!, controls);
+        // The readable text is optional (agent mode) and bounded; control characters other than line breaks go.
+        return new Snapshot(LocalServices.Text(o["window"])!, controls, Readable(o["focused"], 300),
+            Readable(o["selected"], 1000), Readable(o["document"], 4000), Readable(o["field"], 300));
     }
-    static bool SameTarget(JsonNode? reply, string window, Map.Entry expected) =>
+    static string Readable(JsonNode? value, int max)
+    {
+        if (value is not JsonValue v || !v.TryGetValue<string>(out var text)) return "";
+        var clean = new string(text.Where(c => c is '\n' or '\t' or >= ' ').ToArray());
+        return clean.Length > max ? clean[..max] + "…" : clean;
+    }
+    static bool SameTarget(JsonNode? reply, string window, Map.Entry expected, bool extended) =>
         reply is JsonObject o && LocalServices.Text(o["window"]) == window && o["controls"] is JsonArray { Count: 1 } list
-            && Item(list[0]) == expected;
+            && Item(list[0], extended) == expected;
 
     /// <summary>
     /// The bar stays on screen during captures, so every UI Automation query first makes it transparent to hit testing
@@ -90,40 +99,122 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
     public Task<Snapshot?> Snapshot(bool extended, CancellationToken ct) =>
         Shielded(() => Run<Snapshot?>("snapshot", null, null, ct, extended));
     /// <inheritdoc/>
-    public Task<bool> Matches(Map.Item target, CancellationToken ct) => Shielded(() => Run<bool>("matches", target, null, ct));
+    public Task<Snapshot?> Locate(Map.Query query, CancellationToken ct) =>
+        Shielded(() => Run<Snapshot?>("snapshot", null, null, ct, extended: true, locate: query));
+    /// <inheritdoc/>
+    public Task<Snapshot?> FieldAt(Point point, CancellationToken ct) =>
+        Shielded(() => Run<Snapshot?>("snapshot", null, null, ct, extended: true, visible: point));
+    /// <inheritdoc/>
+    public Task<bool> Matches(Map.Item target, CancellationToken ct) =>
+        Shielded(() => Run<bool>("matches", target, null, ct, extended: true));
     /// <inheritdoc/>
     public Task<bool> Press(Map.Item target, Func<Task> check, CancellationToken ct) =>
         Shielded(() => Run<bool>("press", target, check, ct));
-
-    Task<T> Run<T>(string method, Map.Item? target, Func<Task>? check, CancellationToken signal, bool extended = false)
+    /// <inheritdoc/>
+    public async Task<ElementInfo?> Element(Map.Item target, CancellationToken ct)
     {
-        bool reading = method == "snapshot", press = method == "press";
+        var snapshot = await Shielded(() => Run<Snapshot?>("read", target, null, ct, extended: true));
+        if (snapshot == null || snapshot.Controls.Length != 1 || snapshot.Controls[0] != target.Target) return null;
+        var control = snapshot.Controls[0];
+        return new ElementInfo(control.Role, control.Name, snapshot.Field, snapshot.Document);
+    }
+    /// <inheritdoc/>
+    public Task<bool> Toggle(Map.Item target, Func<Task> check, CancellationToken ct) =>
+        Shielded(() => Run<bool>("toggle", target, check, ct));
+    /// <inheritdoc/>
+    public Task<WindowPointer.Caret?> Navigate(WindowPointer.Caret caret, string key, CancellationToken ct) =>
+        Shielded(() => Run<WindowPointer.Caret?>("snapshot", null, null, ct, visible: caret.Point, caret: caret, navigation: key));
+    /// <inheritdoc/>
+    public Task<bool> AppendText(Map.Item target, string text, WindowPointer.Caret? caret, CancellationToken ct) =>
+        target.VisiblePoint == null || target.Target.Role != "textbox" ? Task.FromResult(false) :
+        Shielded(() => Run<bool>("append_text", target, null, ct, text: text, caret: caret));
+    /// <inheritdoc/>
+    public Task<bool> SetValue(Map.Item target, string text, CancellationToken ct) =>
+        Shielded(() => Run<bool>("set_value", target, null, ct, text: text));
+
+    Task<T> Run<T>(string method, Map.Item? target, Func<Task>? check, CancellationToken signal, bool extended = false,
+        string? text = null, Point? visible = null, Map.Query? locate = null, WindowPointer.Caret? caret = null, string? navigation = null)
+    {
+        bool reading = method == "snapshot", details = method == "read", press = method == "press",
+            set = method is "set_value" or "append_text", toggle = method == "toggle";
         T failure = default!;
-        if (reading) failure = (T)(object?)null!; else failure = (T)(object)false;
+        if (reading || details) failure = (T)(object?)null!; else failure = (T)(object)false;
+
         if (start == null || signal.IsCancellationRequested) return Task.FromResult(failure);
         var request = new JsonObject { ["self"] = Environment.ProcessId };
+        if (caret?.Revision != null) request["revision"] = caret.Revision;
+        if (navigation != null && caret != null)
+        {
+            request["navigate"] = navigation;
+            request["editHandle"] = (long)caret.Handle;
+            request["editLength"] = caret.Length;
+            request["offset"] = caret.Offset;
+            request["anchor"] = caret.Anchor;
+            request["column"] = caret.Column;
+        }
         if (reading && extended) request["extended"] = true;
+        if (locate != null)
+        {
+            request["locate"] = locate.Label;
+            request["button"] = locate.Button;
+        }
         Map.Entry? expected = null;
         if (!reading)
         {
             expected = target?.Target;
-            if (target == null || !Token(target.Window) || expected == null || Item(EntryJson(expected)) != expected
-                || (press && expected.Role != "button"))
+
+            if (target == null || !Token(target.Window) || expected == null || Item(EntryJson(expected), extended || set) != expected
+                || (press && expected.Role != "button")
+                || (toggle && expected.Role is not ("checkbox" or "radio" or "switch" or "tab" or "menuitem" or "listitem"
+                    or "treeitem" or "combobox" or "menu"))
+                || (set && (expected.Role is not ("textbox" or "combobox" or "slider") || text is null or { Length: > 5000 } || text.Length == 0 && !(method == "append_text" && caret is { Selected: true }))))
                 return Task.FromResult(failure);
             request["window"] = target.Window;
             request["x"] = (int)Math.Floor(expected.Area.X + expected.Area.Width / 2d);
             request["y"] = (int)Math.Floor(expected.Area.Y + expected.Area.Height / 2d);
             request["press"] = press;
+            // The kind of control the helper must find at the point (a read and a write share it).
+            if (expected.Role is "textbox" or "combobox" or "slider") request["field"] = true;
+            if (expected.Role is "checkbox" or "radio" or "switch") request["toggle"] = true;
+            if (set) request["set"] = true;
+            if (method == "append_text") request["append"] = true;
+            if (caret != null)
+            {
+                request["editHandle"] = (long)caret.Handle;
+                request["editOffset"] = caret.Start;
+                request["editLength"] = caret.Length;
+                request["editEnd"] = caret.End;
+            }
+            if (toggle) request["act"] = "toggle";
+            if (details) request["read"] = true;
+            if (method == "matches" && expected.Role is "listitem" or "treeitem" or "menu" or "link" or "tab")
+                request["matchOnly"] = true;
         }
-        return new Exchange<T>(failure, reading, press, extended, target, expected, check, signal).Begin(start, request);
+        if ((visible ?? target?.VisiblePoint) is Point at)
+        {
+            if (!reading && !set && method != "matches") return Task.FromResult(failure);
+            if (method == "matches") request["visibleMatch"] = true;
+            else
+            {
+                request["visibleField"] = true;
+                request["field"] = true;
+            }
+            request["x"] = at.X;
+            request["y"] = at.Y;
+        }
+        // The line sent back to the helper once the target is confirmed: activate, toggle or write the value.
+        string? follow = press ? "invoke\n" : toggle ? "toggle\n" : set ? new JsonObject { ["set"] = text }.ToJsonString() + "\n" : null;
+        return new Exchange<T>(failure, reading || details, follow, extended || set, target, expected, check, navigation == null ? null : caret, set && caret?.Rich == true ? caret : null, signal)
+            .Begin(start, request);
     }
 
-    // One helper run: starts the child, sends the request, reads its one-line reply and, for "press", confirms through
-    // check() before sending "invoke". Any failure, timeout or cancellation ends it with the failure value, once.
+    // One helper run: starts the child, sends the request, reads its one-line reply and, when the helper writes a value
+    // (press, set_value), confirms through check() before sending the follow line. Any failure, timeout or cancellation
+    // ends it with the failure value, once.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1001", Justification =
         "The timer is disposed in Finish, which always runs once: reply, helper exit, timeout or cancellation.")]
-    sealed class Exchange<T>(T failure, bool reading, bool press, bool extended, Map.Item? target, Map.Entry? expected,
-        Func<Task>? check, CancellationToken signal)
+    sealed class Exchange<T>(T failure, bool reading, string? follow, bool extended, Map.Item? target, Map.Entry? expected,
+        Func<Task>? check, WindowPointer.Caret? navigation, WindowPointer.Caret? richWrite, CancellationToken signal)
     {
         readonly TaskCompletionSource<T> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         readonly StringBuilder buffer = new();
@@ -136,8 +227,10 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
         System.Threading.Timer? timer;
         CancellationTokenRegistration registration;
 
+
         void Finish(T value)
         {
+
             lock (gate) { if (finished) return; finished = true; }
             timer?.Dispose();
             registration.Dispose();
@@ -153,14 +246,15 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
             {
                 child = start(new HelperCommand(Environment.ProcessPath ?? "", ProcessChild.Arguments(), ProcessChild.HelperEnvironment(),
                     WindowsHide: true, Shell: false));
+
                 // A timeout or cancellation during start() must not leave the helper running.
                 lock (gate) if (finished) { try { child.Kill(); } catch (Exception) { } return done.Task; }
                 registration = signal.Register(Cancel);
-                child.Closed += code => Finish(code == 0 && hasResult && buffer.Length == 0 && !signal.IsCancellationRequested ? (T)result!
+                child.Closed += code => Finish(/*code*/code == 0 && hasResult && buffer.Length == 0 && !signal.IsCancellationRequested ? (T)result!
                     : failure);
                 child.Data += OnData;
                 var line = request.ToJsonString() + "\n";
-                if (press) child.Write(line); else child.End(line);
+                if (follow == null) child.End(line); else child.Write(line);
             }
             catch (Exception) { Cancel(); }
             return done.Task;
@@ -172,16 +266,45 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
             var chars = new char[utf8.GetCharCount(bytes, 0, bytes.Length, false)];
             utf8.GetChars(bytes, 0, bytes.Length, chars, 0, false);
             buffer.Append(chars);
-            if (checking || buffer.Length > 96 * 1024 || hasResult) { Cancel(); return; }
-            if (!buffer.ToString().Contains('\n')) return;
+            if (buffer.Length > 96 * 1024) { Cancel(); return; }
+            if (hasResult) { Cancel(); return; }
+            // While the confirmation runs, a reply already in the buffer waits for it.
+            if (checking || !buffer.ToString().Contains('\n')) return;
+            await Reply();
+        }
+
+        async Task Reply()
+        {
             try
             {
                 var reply = JsonNode.Parse(buffer.ToString());
                 buffer.Clear();
+                if (navigation != null)
+                {
+                    var moved = navigation with { Offset = (int)reply!["offset"]!, Anchor = (int?)reply["anchor"], Column = (int?)reply["column"] };
+                    if (navigation is { Rich: true, Length: -1 })
+                    {
+                        if ((string?)reply["revision"] is not { Length: 64 } revision) { Cancel(); return; }
+                        moved = moved with { Length = (int)reply["length"]!, Revision = revision };
+                    }
+                    if (moved.Length is < 0 or > 65534 || moved.Start < 0 || moved.End > moved.Length) { Cancel(); return; }
+                    result = moved;
+                    hasResult = true;
+                    return;
+                }
                 if (reading) { result = SnapshotData(reply, extended); hasResult = true; return; }
+                if (confirmed && richWrite != null)
+                {
+                    if (reply is not JsonObject obj || (string?)obj["revision"] is not { Length: 64 } revision)
+                    { Cancel(); return; }
+                    richWrite.Revision = revision;
+                    result = true;
+                    hasResult = true;
+                    return;
+                }
                 if (confirmed) { result = reply is JsonValue v && v.TryGetValue<bool>(out var b) && b; hasResult = true; return; }
-                if (signal.IsCancellationRequested || !SameTarget(reply, target!.Window, expected!)) { Cancel(); return; }
-                if (!press) { result = true; hasResult = true; return; }
+                if (signal.IsCancellationRequested || !SameTarget(reply, target!.Window, expected!, extended)) { Cancel(); return; }
+                if (follow == null) { result = true; hasResult = true; return; }
                 // A user may take over while the helper or a provider starts. Like `await check()`,
                 // never invoke in the same turn that read the reply.
                 checking = true;
@@ -189,11 +312,12 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
                 if (check != null)
                 {
                     try { await check(); } catch (Exception) { Cancel(); return; }
-                    checking = false;
                 }
+                checking = false;
                 if (finished || signal.IsCancellationRequested || deadline.ElapsedMilliseconds >= Timeout) { Cancel(); return; }
                 confirmed = true;
-                child!.End("invoke\n");
+                child!.End(follow);
+                if (buffer.ToString().Contains('\n')) await Reply();
             }
             catch (Exception) { Cancel(); }
         }
@@ -234,7 +358,7 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
         }
         ProcessChild(Process process) => this.process = process;
         /// <summary>Starts the helper and forwards its output in a background task.</summary>
-        internal static IHelperChild Start(HelperCommand command)
+        internal static ProcessStartInfo StartInfo(HelperCommand command)
         {
             var info = new ProcessStartInfo(command.File) { UseShellExecute = command.Shell, CreateNoWindow = command.WindowsHide,
                 RedirectStandardInput = true, RedirectStandardOutput = true,
@@ -242,7 +366,12 @@ internal sealed class WindowsControls(Func<HelperCommand, IHelperChild>? start =
             foreach (var arg in command.Args) info.ArgumentList.Add(arg);
             info.Environment.Clear();
             foreach (var (key, value) in command.Env) if (value != null) info.Environment[key] = value;
-            var child = new ProcessChild(new Process { StartInfo = info });
+            return info;
+        }
+        /// <summary>Starts an isolated UIA exchange.</summary>
+        internal static IHelperChild Start(HelperCommand command)
+        {
+            var child = new ProcessChild(new Process { StartInfo = StartInfo(command) });
             child.process.Start();
             // Like Node's "close": report the exit only after the whole output has been read.
             _ = Task.Run(async () =>

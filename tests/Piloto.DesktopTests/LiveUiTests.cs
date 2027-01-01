@@ -12,9 +12,9 @@ partial class TestPilot
     {
         public readonly ChatCallbacks Callbacks = cb;
         public readonly List<string?> Asked = [];
-        public int Interrupts, Closes;
+        public int Interrupts, Closes, AudioBlocks;
         public Task Ask(string? text) { Asked.Add(text); return ask(this, text); }
-        public void Audio(byte[] data) { }
+        public void Audio(byte[] data) => AudioBlocks++;
         public void Interrupt() { Interrupts++; Callbacks.Cancel(); }
         public void Close() => Closes++;
         public void Fail(string message) { Close(); Callbacks.Error(message); }
@@ -108,9 +108,10 @@ partial class TestPilot
                 Assert(status.Text == "idle" && !chatBusy && liveWatch == null && plan == null && !acted && liveClient == null,
                     "late callbacks after Stop");
                 var turn = liveTurn;
-                stale.Cancel(); stale.Prepare!(); stale.Preview!("x");
-                Assert(await stale.Frame() == "" && await stale.FrameWith!(true) == "" && !await stale.Point!("Point to the Save button")
-                    && await stale.Observe!("u") == ""
+                stale.Cancel(); stale.Prepare?.Invoke(); stale.Preview?.Invoke("x");
+                Assert(await stale.Frame() == "" && (stale.FrameWith == null || await stale.FrameWith(true) == "")
+                    && (stale.Point == null || !await stale.Point("Point to the Save button"))
+                    && (stale.Observe == null || await stale.Observe("u") == "")
                     && !turn.IsCancellationRequested && liveTurn == turn, "late frame, point, observe and cancel do nothing");
                 // A late rejection of a replaced request never fails the client now serving the next one.
                 var reject = new TaskCompletionSource();

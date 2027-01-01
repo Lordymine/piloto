@@ -1,0 +1,210 @@
+[
+  {
+    "marks": [
+      {
+        "action": "box",
+        "x": 100,
+        "y": 120,
+        "w": 800,
+        "h": 650,
+        "color": "#71BCED",
+        "width": 3
+      },
+      {
+        "action": "fill",
+        "x": 260,
+        "y": 815,
+        "w": 250,
+        "h": 85,
+        "color": "#126D79",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 292,
+        "y": 838,
+        "text": "Ligar gravidade",
+        "color": "#FFFFFF",
+        "size": 24
+      },
+      {
+        "action": "fill",
+        "x": 560,
+        "y": 815,
+        "w": 180,
+        "h": 85,
+        "color": "#494673",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 592,
+        "y": 838,
+        "text": "Concluir",
+        "color": "#FFFFFF",
+        "size": 24
+      }
+    ],
+    "targets": [
+      {
+        "id": "Ligar gravidade",
+        "x": 260,
+        "y": 815,
+        "w": 250,
+        "h": 85,
+        "next": 1
+      },
+      {
+        "id": "Concluir",
+        "x": 560,
+        "y": 815,
+        "w": 180,
+        "h": 85
+      }
+    ],
+    "motion": {
+      "resume": true,
+      "x": 100,
+      "y": 120,
+      "w": 800,
+      "h": 650,
+      "bodies": [
+        {
+          "id": "bola",
+          "x": 300,
+          "y": 410,
+          "size": 78,
+          "vx": 320,
+          "vy": 0,
+          "gravity": 0,
+          "bounce": 1,
+          "damping": 0,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 20,
+              "y": 20,
+              "w": 960,
+              "h": 960,
+              "color": "#FFCE76",
+              "fill": "#FF893A"
+            },
+            {
+              "action": "ellipse",
+              "x": 210,
+              "y": 155,
+              "w": 245,
+              "h": 180,
+              "color": "#FFE8BB",
+              "fill": "#FFE8BB"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "marks": [
+      {
+        "action": "box",
+        "x": 100,
+        "y": 120,
+        "w": 800,
+        "h": 650,
+        "color": "#71BCED",
+        "width": 3
+      },
+      {
+        "action": "fill",
+        "x": 260,
+        "y": 815,
+        "w": 250,
+        "h": 85,
+        "color": "#126D79",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 292,
+        "y": 838,
+        "text": "Desligar gravidade",
+        "color": "#FFFFFF",
+        "size": 24
+      },
+      {
+        "action": "fill",
+        "x": 560,
+        "y": 815,
+        "w": 180,
+        "h": 85,
+        "color": "#494673",
+        "radius": 16
+      },
+      {
+        "action": "text",
+        "x": 592,
+        "y": 838,
+        "text": "Concluir",
+        "color": "#FFFFFF",
+        "size": 24
+      }
+    ],
+    "targets": [
+      {
+        "id": "Desligar gravidade",
+        "x": 260,
+        "y": 815,
+        "w": 250,
+        "h": 85,
+        "next": 0
+      },
+      {
+        "id": "Concluir",
+        "x": 560,
+        "y": 815,
+        "w": 180,
+        "h": 85
+      }
+    ],
+    "motion": {
+      "resume": true,
+      "x": 100,
+      "y": 120,
+      "w": 800,
+      "h": 650,
+      "bodies": [
+        {
+          "id": "bola",
+          "x": 300,
+          "y": 410,
+          "size": 78,
+          "vx": 320,
+          "vy": 0,
+          "gravity": 850,
+          "bounce": 1,
+          "damping": 0,
+          "marks": [
+            {
+              "action": "ellipse",
+              "x": 20,
+              "y": 20,
+              "w": 960,
+              "h": 960,
+              "color": "#FFCE76",
+              "fill": "#FF893A"
+            },
+            {
+              "action": "ellipse",
+              "x": 210,
+              "y": 155,
+              "w": 245,
+              "h": 180,
+              "color": "#FFE8BB",
+              "fill": "#FFE8BB"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

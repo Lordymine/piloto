@@ -39,6 +39,9 @@ internal sealed partial class LiveConversation : LiveClientBase
     int pendingActions;
     string said = "", heard = "";
     int heardVersion;
+    string? pendingPoint;
+    string boardSpeech = "";
+    bool usedTool;
     readonly HashSet<string> seen = [], cancelled = [];
     Task? connection;
     CancellationTokenSource? timeout;
@@ -73,15 +76,22 @@ internal sealed partial class LiveConversation : LiveClientBase
         "Tudo que precisa olhar a tela e decidir onde clicar, digitar, desenhar, jogar (jogo da velha, xadrez, qualquer jogo), preencher " +
             "ou escolher algo vai para o agente com " + DelegateTool
                 + ", mesmo que seja um clique só; num jogo, passe cada jogada do usuário e peça a resposta do agente. " +
+        "Quando perguntarem onde está um arquivo ou controle na tela, ou pedirem para mostrar, indicar ou apontar, " +
+        "chame delegar_ao_agente para marcar com uma seta visível. Não responda só falando. Preserve o nome exato do arquivo. " +
+        "Quando houver opções ou um jogo na tela, passe apenas a escolha literal do usuário, como pedra, papel, tesoura ou B2. " +
+        "Aguarde a escolha real e consulte o resultado na tela antes de narrar. Não invente jogadas ou resultados. " +
         // The volume action of the desktop tool.
         "Para o volume do computador ou de um app, use a ação volume da ferramenta desktop (target master ou o nome do app, level de 0 a " +
             "100, change como 10 ou -10, mute true ou false); sem level, change nem mute ela diz os apps com som e o volume de cada um. " +
         "Ao chamar " + DelegateTool
-            + ", dê um objetivo claro e completo nas palavras do usuário, e diga numa frase curta que vai passar ao agente. " +
+            + ", dê um objetivo claro e completo nas palavras do usuário. " +
+        "Para cada comando, execute em silêncio e fale uma única vez, em uma frase curta com o resultado final. " +
+        "Não repita o pedido, não anuncie que vai agir ou delegar e não narre etapas, notas de progresso ou o início da tarefa. " +
+        "Se precisar de uma decisão ou autorização, faça apenas a pergunta necessária. Se houver falha, explique uma vez. " +
+        "Se o usuário fizer uma nova pergunta, responda normalmente, inclusive se pedir para repetir. " +
         "Enquanto o agente trabalha, não use desktop; se perguntarem o que está acontecendo, use " + StateTool
             + "; se pedirem para parar, chame " + StopTool + ". " +
-        "Você recebe notas de andamento e o resultado do agente como respostas da ferramenta: conte o andamento em poucas palavras e o " +
-            "resultado em uma ou duas frases. " +
+        "Só consulte o andamento quando o usuário pedir. Use as notas de andamento como contexto silencioso. " +
         "Nunca diga que fez, abriu, desenhou ou concluiu algo sem o resultado da ferramenta confirmando.";
 
     /// <summary>The voice's own actions: nothing that needs to read the screen to aim (that goes to the agent, which plans and sees).</summary>
@@ -109,7 +119,7 @@ internal sealed partial class LiveConversation : LiveClientBase
                 ["name"] = DelegateTool,
                 ["description"] =
                     "Passa ao agente do Piloto uma tarefa do computador com várias etapas. Ele planeja, age na tela e devolve o " +
-                    "andamento e o resultado depois; a conversa continua enquanto isso. Um objetivo de cada vez.",
+                    "resultado depois. Aguarde em silêncio, salvo se o usuário perguntar. Um objetivo de cada vez.",
                 ["parametersJsonSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -247,6 +257,8 @@ internal sealed partial class LiveConversation : LiveClientBase
             {
                 heard += fragment;
                 cb.Heard(heard);
+                boardSpeech = heard;
+                pendingPoint = Map.PointTarget(heard, cb.Language, strict: false)?.Label;
                 cb.Log($"live conversation: user speech ({fragment.Length} characters)");
                 int mine = ++heardVersion;
                 if (LocalCommand(heard) is string candidate) _ = Confirm(mine, candidate);
@@ -265,7 +277,19 @@ internal sealed partial class LiveConversation : LiveClientBase
             {
                 Speaking = false;
                 said = ""; heard = "";
+                var point = pendingPoint;
+                var spoken = boardSpeech;
+                boardSpeech = "";
+                pendingPoint = null;
+                bool delegated = usedTool || e["toolCall"] != null;
+                usedTool = false;
                 cb.TurnDone();
+                if (!delegated && !Closed && spoken.Length > 0 && cb.BoardInput(spoken)) point = null;
+                if (point != null && !delegated && !Closed && !cb.AgentBusy())
+                {
+                    cb.Log("live conversation: pointing after speech-only answer");
+                    cb.PointRequested(point);
+                }
                 RenewIfIdle();
             }
         }
@@ -279,6 +303,9 @@ internal sealed partial class LiveConversation : LiveClientBase
     {
         Speaking = false;
         said = "";
+        pendingPoint = null;
+        boardSpeech = "";
+        usedTool = false;
         cb.Hush();
     }
     // "pare", "para", "cancela" (cancel the agent) and "encerrar conversa" (close the session), as the whole last phrase

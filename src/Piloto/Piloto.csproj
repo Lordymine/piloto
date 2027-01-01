@@ -2,7 +2,7 @@
   <!-- Version, language and the shared analyzers live in the root Directory.Build.props. -->
 
   <!--
-    Repository root and output. The output goes to <root>/bin/<Configuration>/net10.0-windows:
+    Repository root and output. The output goes to <root>/bin/<Configuration>/net10.0-windows10.0.19041.0:
     the app finds the models (models/) by going up three folders from the executable.
   -->
   <PropertyGroup>
@@ -13,7 +13,8 @@
   <!-- Application -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The Windows 10 SDK projection: Windows.Graphics.Capture (the GPU screen capture) and the WinRT types it uses. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <AssemblyName>Piloto</AssemblyName>
     <RootNamespace>Piloto</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>

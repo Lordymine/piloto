@@ -41,7 +41,7 @@ dotnet test                              # from the repo root; ~30 s; 398 tests 
   `LiveClientBaseTests`, `WebSocketTransportTests` and `CloudSpeechProviderTests` are in `Xunit/HierarchyTests.cs`;
   `ActionHandlerTests`, `PreferenceMigrationTests`, `StatusTextTests`, `AppAssemblyTests`, `PilotoUpdatesTests` and
   `ScenarioTests` each live in the file of the same name in `tests/Piloto.Tests/Xunit/` (full table in the project
-  README). The same works with the executable: `bin/Tests/net10.0-windows/Piloto.Tests.exe
+  README). The same works with the executable: `bin/Tests/net10.0-windows10.0.19041.0/Piloto.Tests.exe
   -class Piloto.Tests.CloudSpeechProviderTests`.
 - **Scenario blocks cannot be run separately:** the 246 blocks are rows of a single theory (`ScenarioTests.Block`), so
   they all run together with `dotnet test` (~30 s). The voice blocks are in `CloudSpeechCases.cs`, `SpeechTests.cs`,
@@ -55,7 +55,7 @@ dotnet test                              # from the repo root; ~30 s; 398 tests 
 
 ```powershell
 dotnet build tests/Piloto.DesktopTests/Piloto.DesktopTests.csproj
-bin/DesktopTests/net10.0-windows/Piloto.DesktopTests.exe --bar-test | Out-Host; $LASTEXITCODE
+bin/DesktopTests/net10.0-windows10.0.19041.0/Piloto.DesktopTests.exe --bar-test | Out-Host; $LASTEXITCODE
 ```
 
 It is a `WinExe`: pipe the output (`| Out-Host` or `> obj/tmp/log.txt`) to see the log and wait for it to finish. Exit

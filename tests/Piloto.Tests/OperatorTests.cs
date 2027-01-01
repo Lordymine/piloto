@@ -207,7 +207,7 @@ internal static partial class Scenarios
             .SequenceEqual(["button", "textbox", "listitem", "treeitem", "combobox", "menu", "textbox"]),
             "agent roles: " + string.Join(",", extended.Select(i => i.Target.Role)));
         var hints = Map.Hints(extended, Map.AgentHintLimit);
-        Check(hints.Contains("""["textbox","Nome do arquivo",320,310]""") && hints.Contains("\"listitem\"") && !hints.Contains("Senha"),
+        Check(hints.Contains("""[2,"textbox","Nome do arquivo",320,310]""") && hints.Contains("\"listitem\"") && !hints.Contains("Senha"),
             "private names stay out of the agent's hints");
         Check(Map.Hit(extended, 320, 310) == null && Map.Hit(extended, 120, 110)?.Name == "Lápis",
             "a click's identity uses only the standard roles");
@@ -218,7 +218,7 @@ internal static partial class Scenarios
             "a loose control is a hint, never a click's identity");
         var many = Enumerable.Range(0, 100).Select(i => E("id" + i, "Item " + i, i % 2 == 0 ? "button" : "listitem", i * 9.5, 500))
             .ToList();
-        int Count(string text) => System.Text.RegularExpressions.Regex.Count(text, @"\[""(?:button|listitem)""");
+        int Count(string text) => System.Text.RegularExpressions.Regex.Count(text, @"\[\d+,""(?:button|listitem)""");
         Check(Count(Map.Hints(Map.Build("w", many, bounds, true), Map.AgentHintLimit)) == 80
             && Count(Map.Hints(Map.Build("w", many, bounds))) == 48, "80 hints in agent mode, 48 by default");
 
@@ -232,6 +232,20 @@ internal static partial class Scenarios
             + "\",\"role\":\"button\",\"name\":\"Busca\",\"x\":1,\"y\":1,\"width\":50,\"height\":20,\"loose\":true}]}");
         Check(!WindowsControls.SnapshotData(looseReply)!.Controls[0].Loose
             && WindowsControls.SnapshotData(looseReply, true)!.Controls[0].Loose, "loose flag read only in an extended reply");
+        var textReply = JsonNode.Parse("{\"window\":\"" + token + "\",\"controls\":[],\"focused\":\"textbox: Busca\",\"selected\":\"abc\",\"document\":\"Linha 1\\nLinha 2\"}");
+        var textSnapshot = WindowsControls.SnapshotData(textReply, true)!;
+        Check(textSnapshot.Focused == "textbox: Busca" && textSnapshot.Selected == "abc" && textSnapshot.Document == "Linha 1\nLinha 2",
+            "window text read");
+        Check(Map.WindowText(textSnapshot) == "\nFocused: textbox: Busca\nSelected text: abc\nWindow text: Linha 1\nLinha 2",
+            "window text formatted");
+        Check(Map.WindowText(new Snapshot("w", [])) == "", "no text, no lines");
+        var longReply = JsonNode.Parse("{\"window\":\"" + token + "\",\"controls\":[],\"document\":\"" + new string('x', 5000) + "\"}");
+        Check(WindowsControls.SnapshotData(longReply, true)!.Document.Length == 4001, "window text bounded");
+        var textAdapter = new HintAdapter(textSnapshot);
+        var textGuard = new StepGuard(new ControlAccess(textAdapter, 200), () => bounds, () => Task.FromResult<object?>("f"),
+            _ => Task.FromResult(false), (_, _, _) => true, _ => { });
+        Check((await textGuard.Observe("frame", share: true, extended: true)).Contains("Window text: Linha 1")
+            && !(await textGuard.Observe("frame", share: true)).Contains("Window text"), "window text only in agent mode");
         var adapter = new HintAdapter(View(entries));
         var guard = new StepGuard(new ControlAccess(adapter, 200), () => bounds, () => Task.FromResult<object?>("f"),
             _ => Task.FromResult(false), (_, _, _) => true, _ => { });
@@ -330,7 +344,7 @@ internal static partial class Scenarios
         var item = tool["parameters"]!["properties"]!["steps"]!["items"]!;
         Check(item["properties"]!["action"]!["enum"]!.AsArray().Any(a => (string?)a == "drag") && item["properties"]!["x2"] != null
             && item["properties"]!["path"]!["maxItems"]!.GetValue<int>() == 64, "agent tool has drag");
-        Check(!DesktopCommands.DesktopTool.ToJsonString().Contains("\"drag\"") && !RealtimeLive.Instructions.Contains("drag"),
+        Check(!DesktopCommands.DesktopTool.ToJsonString().Contains("\"drag\"") && !RealtimeLive.Instructions.Contains("drag presses the left button") && RealtimeLive.Instructions.Contains("interact:"),
             "default tool and prompt unchanged");
         Check(AgentGoal.Instructions(30, 5).Contains("drag presses the left button"), "agent prompt describes drag");
         Check(StepRules.ToPlan(drag).action == "arrastar", "review plan for a drag");

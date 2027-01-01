@@ -103,8 +103,8 @@ partial class TestPilot
             AgentPlan(JsonNode.Parse("""[{"title":"Abrir o Paint","status":"done"},{"title":"Desenhar a casa","status":"active"}]"""));
             var note = Response("d1", r => r["response"]!["andamento"] != null);
             assert(note != null && ((string)note["response"]!["andamento"]!).Contains("Abrir o Paint")
-                && (string?)note["scheduling"] == "WHEN_IDLE" && (bool?)note["willContinue"] == true,
-                "a finished plan step is a WHEN_IDLE note");
+                && (string?)note["scheduling"] == "SILENT" && (bool?)note["willContinue"] == true,
+                "a finished plan step is a SILENT note");
             Call("s1", "estado_do_agente");
             await Until(() => Response("s1") != null, 1000);
             var state = (string?)Response("s1")?["response"]!["estado"] ?? "";
@@ -123,10 +123,12 @@ partial class TestPilot
             Codex("""{"method":"turn/completed","params":{"threadId":"test","turn":{"id":"TURN","status":"completed"}}}""");
             await Until(() => Response("d1", r => r["response"]!["resultado"] != null) != null, 2000);
             var result = Response("d1", r => r["response"]!["resultado"] != null);
-            assert(result != null && ((string)result["response"]!["resultado"]!).Contains("Desenhei a casa com telhado")
+            assert(result != null && (string?)result["response"]!["resultado"] == "Desenhei a casa com telhado."
                 && !((string)result["response"]!["resultado"]!).Contains("STATUS")
                 && (string?)result["scheduling"] == "WHEN_IDLE" && (bool?)result["willContinue"] == false
                     && (bool?)result["response"]!["concluido"] == true, "the result returns WHEN_IDLE");
+            assert(Responses().Count(r => (string?)r["id"] == "d1" && (string?)r["scheduling"] != "SILENT") == 1,
+                "only one audible result for the whole goal");
             assert(pendingGoal == null && !chatBusy && Conversing, "the goal ended, the conversation goes on");
 
             // 7. "pare" (local, no model needed) cancels the agent in under a second; the session stays.

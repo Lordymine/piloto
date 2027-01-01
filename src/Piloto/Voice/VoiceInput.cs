@@ -67,9 +67,11 @@ sealed class VoiceInput : IDisposable
     /// Transcribes 16 kHz float samples with local Whisper (model at SetupGuide.WhisperPath, loaded once); code is Whisper's language
     /// token. Heavy: run it off the UI thread.
     /// </summary>
-    public static async Task<string> Decode(float[] audio, CancellationToken token, string code = "pt")
+    public static async Task<string> Decode(float[] audio, CancellationToken token, string code = "pt", string? prompt = null)
     {
-        using var processor = model.Value.CreateBuilder().WithLanguage(code).WithNoContext().Build();
+        var builder = model.Value.CreateBuilder().WithLanguage(code).WithNoContext();
+        if (prompt != null) builder.WithPrompt(prompt);
+        using var processor = builder.Build();
         var text = new StringBuilder();
         await foreach (var part in processor.ProcessAsync(audio, token)) text.Append(part.Text);
         return Piloto.Compat.Js.Trim(text.ToString());

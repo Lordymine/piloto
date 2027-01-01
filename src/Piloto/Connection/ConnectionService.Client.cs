@@ -1,5 +1,6 @@
 // Connect: one live client per connection, created on demand, with the same callbacks for every provider (part of
 // ConnectionService).
+using System.Text.Json.Nodes;
 using Piloto.Agent;
 using Piloto.App;
 using Piloto.Conversation;
@@ -41,6 +42,15 @@ internal sealed partial class ConnectionService
         // Every callback belongs to this connection: once it is closed or replaced, it does nothing.
         bool Live() => created is not null && ReferenceEquals(created, client);
         var cb = NewCallbacks(mode, env, Live, agent);
+        // The Realtime connection speaks through the speaker (and is heard while it plays); isolated runs never open audio.
+        if (mode == "api" && !PilotContext.Isolated)
+        {
+            speaker?.Dispose();
+            speaker = new Voice.LiveSpeaker();
+            var output = speaker;
+            cb.Speak = pcm => { if (ReferenceEquals(speaker, output)) output.Play(pcm); };
+            cb.Hush = () => { if (ReferenceEquals(speaker, output)) output.Flush(); };
+        }
         // The request's own callbacks: frames, guard, actions, answers, errors (a closed client never acts).
         Actions.BindRequest(cb, Live, () => created!, mode, agent, agentHints);
         created = NewClient(mode, key, cb);
@@ -53,6 +63,7 @@ internal sealed partial class ConnectionService
     ChatCallbacks NewCallbacks(string mode, IReadOnlyDictionary<string, string?> env, Func<bool> live, bool agent) => new()
     {
         Provider = mode,
+        Effort = ChatCallbacks.NormalizeEffort(Str(Config["reasoningEffort"])),
         // "default" stands for the account default.
         Model = Providers.ModelSettings(Config, env).GetValueOrDefault(mode, "") is var chosen && mode == "chatgpt"
             && chosen == "default" ? "" : chosen,
@@ -71,8 +82,27 @@ internal sealed partial class ConnectionService
             ? async (pcm, _, ct) => LocalServices.Cleaned(await VoiceInput.Decode(Audio.Floats(pcm), ct, token)) : null,
         Language = Context.Language,
         Preferences = string.Join("\n", new[] { Languages.Instructions(Context.Language), Str(Config["preferences"]) ?? "",
-            mode == "gemini" && Conversation.LiveConversationOn ? ConversationService.GeminiVoicePrompt : ""
+            mode == "gemini" && Conversation.LiveConversationOn ? ConversationService.GeminiVoicePrompt : "",
+            ChatCallbacks.Clock(DateTimeOffset.Now, TimeZoneInfo.Local.Id)
             }.Where(t => t.Length > 0)),
+        Memory = Piloto.Infrastructure.Memory.Shared.Prompt(),
+        Skills = Piloto.Infrastructure.Skills.Shared.Prompt(),
+        Recap = Piloto.Infrastructure.ConversationLog.Shared.Prompt(),
+        // The ChatGPT thread kept between requests (and restarts): the model it belongs to and its id.
+        PersistentThread = True(Config["persistentThread"]),
+        LoadThread = () => Str(Config["threadModel"]) is string keptModel && Str(Config["threadId"]) is string keptId
+            ? new KeptThread(keptModel, keptId, Str(Config["threadVersion"]) ?? "") : null,
+        SaveThread = saved =>
+        {
+            var next = (JsonObject)Config.DeepClone();
+            if (saved is { } kept)
+            {
+                next["threadModel"] = kept.Model; next["threadId"] = kept.Id; next["threadVersion"] = kept.Version;
+            }
+            else { next.Remove("threadModel"); next.Remove("threadId"); next.Remove("threadVersion"); }
+            Context.PreferencesFile.Save(next);
+            Context.Config = next;
+        },
         AgentPrompt = agent ? AgentGoal.Instructions(Agent.AgentSteps, Agent.AgentMinutes) : "",
         // The per-turn tool limit never cuts a goal short: one more than the goal allows, so the goal's own limit
         // (and its message) always comes first.

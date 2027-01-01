@@ -29,7 +29,7 @@ internal sealed class RecordingService : PilotService
         if (!Directory.Exists(dir)) throw new DirectoryNotFoundException("Pasta Vídeos indisponível.");
         string temp = Path.Combine(Path.GetTempPath(), $"piloto-recording-{Guid.NewGuid():N}.webm");
         bool synthetic = test && !realScreen;
-        var size = synthetic ? new Size(320, 240) : Screen.PrimaryScreen!.Bounds.Size;
+        var size = synthetic ? new Size(320, 240) : Monitors.All.Size;
         var info = FfmpegStart(size, temp);
         try
         {

@@ -56,7 +56,7 @@ internal static partial class Scenarios
         Check(child.Lines.SequenceEqual([new JsonObject { ["self"] = Environment.ProcessId }.ToJsonString()]), "snapshot request");
         child.Send(new JsonObject
         {
-            ["window"] = uiaWindow, ["title"] = "Window title",
+            ["window"] = uiaWindow, ["title"] = "Window title", ["field"] = "typed",
             ["controls"] = new JsonArray(
                 ControlJson(uiaControl, new { value = "private", help = "unneeded" }), ControlJson(uiaControl, new { role = "edit" }),
                 ControlJson(uiaControl, new { name = "Password" }), ControlJson(uiaControl, new { name = "token: 123456" }),
@@ -67,22 +67,47 @@ internal static partial class Scenarios
         await Settle();
         child.Close();
         var snapshot = await result;
-        Check(snapshot != null && snapshot.Window == uiaWindow && snapshot.Controls.SequenceEqual([uiaControl]), "only visible metadata");
+        Check(snapshot != null && snapshot.Window == uiaWindow && snapshot.Controls.SequenceEqual([uiaControl])
+            && snapshot.Field == "typed", "only visible metadata");
     }
 
     static async Task UiaComparesEntireControl()
     {
+        var probe = new Bridge();
+        var at = new Point(-260, 59);
+        var query = probe.Adapter.FieldAt(at, CancellationToken.None);
+        var request = JsonNode.Parse(probe.Lines.Single())!;
+        Check((bool)request["visibleField"]! && (int)request["x"]! == at.X && (int)request["y"]! == at.Y &&
+            request["set"] == null, "probe only requested point");
+        var field = uiaControl with { Role = "textbox" };
+        probe.Send(SnapshotJson(ControlJson(field)));
+        await Settle();
+        probe.Close();
+        Check((await query)?.Controls.Single() == field, "visible field found");
+        var moved = new Bridge();
+        var write = moved.Adapter.SetValue(uiaTarget with { Target = field, VisiblePoint = at }, "private text", CancellationToken.None);
+        var approval = JsonNode.Parse(moved.Lines.Single())!;
+        Check((int)approval["x"]! == at.X && (int)approval["y"]! == at.Y &&
+            !moved.Lines.Single().Contains("private text"), "same point before value");
+        moved.Send(SnapshotJson(ControlJson(field, new { x = -240 })));
+        await Settle();
+        moved.Close();
+        Check(!await write && moved.Lines.Count == 1, "changed field gets no value");
+
         foreach (var method in new[] { "matches", "press" })
         {
             var child = new Bridge();
-            var result = method == "press" ? child.Adapter.Press(uiaTarget, () => Task.CompletedTask, CancellationToken.None)
+            // The check may run on another thread as soon as the reply is read: an invoke already
+            // written is only valid if the check ran first.
+            bool checkedTarget = false;
+            var result = method == "press" ? child.Adapter.Press(uiaTarget, () => { checkedTarget = true; return Task.CompletedTask; }, CancellationToken.None)
                 : child.Adapter.Matches(uiaTarget, CancellationToken.None);
             Check(JsonNode.DeepEquals(JsonNode.Parse(child.Lines.Single()),
                 new JsonObject { ["self"] = Environment.ProcessId, ["window"] = uiaWindow, ["x"] = -229, ["y"] = 68,
                 ["press"] = method == "press" }), "exact probe request " + method);
             Check(!string.Join(" ", child.Command!.Args).Contains(uiaControl.Name), "name never on the command line");
             child.Send(SnapshotJson(ControlJson(uiaControl)));
-            if (method == "press") Check(child.Lines.Count == 1, "no invoke in the same turn");
+            if (method == "press") Check(child.Lines.Count == 1 || checkedTarget, "no invoke before the check");
             await Settle();
             if (method == "press")
             {
@@ -94,6 +119,61 @@ internal static partial class Scenarios
             child.Close();
             Check(await result, "acknowledged " + method);
         }
+    }
+
+    static readonly Map.Entry uiaField = new(new string('c', 64), "Campo", "textbox", new Map.Box(100, 200, 200, 30));
+    static readonly Map.Item uiaFieldTarget = new(uiaWindow, uiaField, uiaField.Name, default, 200, 215);
+    static readonly Map.Entry uiaCheck = new(new string('d', 64), "Marcar", "checkbox", new Map.Box(10, 20, 120, 24));
+    static readonly Map.Item uiaCheckTarget = new(uiaWindow, uiaCheck, uiaCheck.Name, default, 70, 32);
+
+    // A value write: the target is read first, then the value is sent only after the check.
+    static async Task UiaWritesAValue()
+    {
+        var child = new Bridge();
+        var result = child.Adapter.SetValue(uiaFieldTarget, "olá", CancellationToken.None);
+        Check(JsonNode.DeepEquals(JsonNode.Parse(child.Lines.Single()),
+            new JsonObject { ["self"] = Environment.ProcessId, ["window"] = uiaWindow, ["x"] = 200, ["y"] = 215,
+                ["press"] = false, ["field"] = true, ["set"] = true }), "set value request");
+        child.Send(SnapshotJson(ControlJson(uiaField)));
+        await Settle();
+        Check(child.Lines.Skip(1).SequenceEqual([new JsonObject { ["set"] = "olá" }.ToJsonString()]), "value after the check");
+        child.Send(JsonValue.Create(true));
+        await Settle();
+        child.Close();
+        Check(await result, "value acknowledged");
+    }
+
+    // A toggle: the same read first, then the toggle line.
+    static async Task UiaTogglesAControl()
+    {
+        var child = new Bridge();
+        var result = child.Adapter.Toggle(uiaCheckTarget, () => Task.CompletedTask, CancellationToken.None);
+        Check(JsonNode.DeepEquals(JsonNode.Parse(child.Lines.Single()),
+            new JsonObject { ["self"] = Environment.ProcessId, ["window"] = uiaWindow, ["x"] = 70, ["y"] = 32,
+                ["press"] = false, ["toggle"] = true, ["act"] = "toggle" }), "toggle request");
+        child.Send(SnapshotJson(ControlJson(uiaCheck)));
+        await Settle();
+        Check(child.Lines.Skip(1).SequenceEqual(["toggle"]), "toggle after the check");
+        child.Send(JsonValue.Create(true));
+        await Settle();
+        child.Close();
+        Check(await result, "toggle acknowledged");
+    }
+
+    // A control read: one reply, no second phase.
+    static async Task UiaReadsAControl()
+    {
+        var child = new Bridge();
+        var result = child.Adapter.Element(uiaFieldTarget, CancellationToken.None);
+        Check(JsonNode.DeepEquals(JsonNode.Parse(child.Lines.Single()),
+            new JsonObject { ["self"] = Environment.ProcessId, ["window"] = uiaWindow, ["x"] = 200, ["y"] = 215,
+                ["press"] = false, ["field"] = true, ["read"] = true }), "read request");
+        child.Send(new JsonObject { ["window"] = uiaWindow, ["controls"] = new JsonArray(ControlJson(uiaField)),
+            ["field"] = "conteúdo", ["document"] = "texto longo" });
+        await Settle();
+        child.Close();
+        var info = await result;
+        Check(info is { Role: "textbox", Name: "Campo", Value: "conteúdo", Text: "texto longo" }, "element read");
     }
 
     static async Task UiaRejectsStale()

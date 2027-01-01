@@ -88,6 +88,7 @@ internal static partial class Scenarios
         await Case("chat-stream terminal", StreamTerminal);
         await Case("chat-stream crlf", StreamCrlf);
         await Case("chat-stream same event", StreamSameEvent);
+        await Case("chat-stream two calls", StreamTwoCalls);
         await Case("chat-stream refusals", StreamRefusals);
         await Case("chat-stream stop", StreamStop);
         await Case("chat-stream oversized", StreamOversized);
@@ -113,6 +114,13 @@ internal static partial class Scenarios
         await Case("early remote audio", EarlyRemote);
         await Case("subscription NoAccount", SubNoAccount);
         await Case("subscription Ephemeral", SubEphemeral);
+        await Case("subscription QuietReuse", SubQuietReuse);
+        await Case("subscription Effort", SubEffort);
+        await Case("subscription PersistentResume", SubPersistentResume);
+        await Case("subscription PersistentStart", SubPersistentStart);
+        await Case("subscription PersistentFallback", SubPersistentFallback);
+        await Case("subscription PersistentOldVersion", SubPersistentOldVersion);
+        await Case("subscription AgentRetry", SubAgentRetry);
         await Case("subscription Hints", SubHints);
         await Case("subscription Identical", SubIdentical);
         await Case("subscription RemoteUrls", SubRemoteUrls);
@@ -135,6 +143,7 @@ internal static partial class Scenarios
         await Case("local-vision second reject", LvSecondReject);
         await Case("ollama latest frame", OllamaLatestFrame);
         await Case("ollama hints", OllamaHints);
+        await Case("ollama prompt context", OllamaPromptContext);
         await Case("ollama late hint", OllamaLateHint);
         await Case("ollama voice point", OllamaVoicePoint);
         await Case("ollama chinese", OllamaChinese);
@@ -182,6 +191,10 @@ internal static partial class Scenarios
         await Case("control-guard timeouts", AccessTimeout);
         await Case("uia metadata", UiaVisibleMetadata);
         await Case("uia compare", UiaComparesEntireControl);
+        await Case("guard element", ElementTargetsAHint);
+        await Case("uia set value", UiaWritesAValue);
+        await Case("uia toggle", UiaTogglesAControl);
+        await Case("uia read", UiaReadsAControl);
         await Case("uia stale", UiaRejectsStale);
         await Case("uia non-buttons", UiaNeverPressesNonButtons);
         await Case("uia malformed", UiaMalformed);
@@ -194,6 +207,8 @@ internal static partial class Scenarios
         await Case("core malformed", RejectMalformed);
         await Case("LiveMalformedJson", LiveMalformedJson);
         await Case("LiveCloseBeforeOpen", LiveCloseBeforeOpen);
+        await Case("LiveAudioOutput", LiveAudioOutput);
+        await Case("LiveQuietReuse", LiveQuietReuse);
         await Case("LiveInterruptQueued", LiveInterruptQueued);
         await Case("LiveReplaceQueued", LiveReplaceQueued);
         await Case("LiveErrorEvent", LiveErrorEvent);

@@ -184,13 +184,15 @@ internal sealed class AgentGoal
 
     /// <summary>
     /// After a turn ends: true when the loop should start another turn on its own (no limit reached, not too many
-    /// idle continuations, and <c>Continue</c> or a plan still pending). Increments the continuations.
+    /// idle continuations, and the model explicitly requested <c>Continue</c>). A pending plan alone
+    /// cannot establish that another turn is needed. Increments the continuations.
     /// </summary>
-    internal bool Continues(Outcome outcome)
+    internal bool Continues(Outcome outcome, bool waitingForGame = false)
     {
+        if (waitingForGame) return false;
         if (outcome is Outcome.Done or Outcome.Ask or Outcome.Blocked) return false;
         if (Expired || Steps >= MaxSteps || Continuations >= MaxIdleContinuations) return false;
-        if (outcome != Outcome.Continue && !Plan.Any(p => p.Status != PlanStatus.Done)) return false;
+        if (outcome != Outcome.Continue) return false;
         Continuations++;
         return true;
     }
@@ -206,8 +208,9 @@ internal sealed class AgentGoal
     /// </summary>
     internal string ContinuePrompt =>
         "Continue working toward the goal" + (Request != null ? " \"" + Request + "\"" : "")
-            + " on your own. Check the new screenshot, update the plan and do the next step. " +
-        "If the goal is already reached, say so in one short sentence and end with STATUS: done.";
+            + " on your own. Check the new screenshot and the actions already performed before deciding whether any work remains. " +
+        "Do not restart or repeat a completed action. If the goal is reached or the user must interact next, stop acting, " +
+        "say so once and end with STATUS: done.";
 
     /// <summary>
     /// Text added to the base instructions in the clients that replan after each tool result
@@ -224,6 +227,8 @@ internal sealed class AgentGoal
         "Ask the user only when information is missing (for example which account, recipient or text to use) or right before an " +
             "irreversible action (sending, purchasing, deleting, publishing); then stop and ask one short question. " +
         "If an action fails or has no effect, try a different approach instead of repeating it. " +
+        "When the requested result is already visible, stop acting. For an interactive game or board, wait for the user; " +
+        "never reopen it to confirm the request. " +
         $"You have at most {steps} batches of actions and {minutes} minutes for this goal. " +
         Actions +
         "Format replies with simple Markdown when it helps (**bold**, short lists, `code`). " +

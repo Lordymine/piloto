@@ -198,6 +198,48 @@ internal static partial class Scenarios
         Check(s.Acted.Count == 0 && s.Done.Count == 0, "no partial batch");
     }
 
+    static async Task LiveQuietReuse()
+    {
+        int frames = 0;
+        var s = LiveClient(cb =>
+        {
+            cb.Frame = () => { frames++; return Task.FromResult<string?>("data:image/jpeg;base64,AAAA"); };
+        });
+        s.Ws.Open();
+        await s.Client.Ask("Go");
+        Check(frames == 1, "one capture before the request");
+        await s.Client.Receive(DoneEvent(1, [new Step("fetch", "https://example.com")]));
+        Check(frames == 1 && s.Acted.Count == 1, "the quiet batch reuses the capture");
+        var content = s.Ws.Sent.Last(e => (string?)e["type"] == "conversation.item.create")["item"]!["content"]!.AsArray();
+        Check(content.Any(p => (string?)p!["text"] == "The screen did not change since the last image."), "unchanged said");
+    }
+
+    static async Task LiveAudioOutput()
+    {
+        var spoken = new List<byte[]>();
+        int hushed = 0;
+        var s = LiveClient(cb => { cb.Speak = chunk => spoken.Add(chunk); cb.Hush = () => hushed++; });
+        s.Ws.Open();
+        Check(JsonNode.DeepEquals(s.Ws.Sent[0]["session"]!["output_modalities"], JsonNode.Parse("""["audio","text"]""")),
+            "audio requested when there is a speaker");
+        await s.Client.Ask("Hello");
+        s.Ws.Emit("""{"type":"response.created","response":{"id":"r1","metadata":{"turn":"1"}}}""");
+        await Task.Delay(30);
+        s.Ws.Emit("""{"type":"response.output_audio.delta","response_id":"r1","delta":"AQI="}""");
+        await Task.Delay(30);
+        Check(spoken.Count == 1 && spoken[0].SequenceEqual(new byte[] { 1, 2 }), "voice chunk played");
+        s.Ws.Emit("""{"type":"response.output_audio.delta","response_id":"r1","delta":"not base64!"}""");
+        await Task.Delay(30);
+        Check(spoken.Count == 1, "malformed chunk dropped");
+        s.Ws.Emit("""{"type":"response.output_audio.delta","response_id":"other","delta":"AQI="}""");
+        await Task.Delay(30);
+        Check(spoken.Count == 1, "a late chunk of another response is dropped");
+        // Ask already interrupted once; only the next one counts.
+        hushed = 0;
+        s.Client.Interrupt();
+        Check(hushed == 1, "interrupt hushes the voice");
+    }
+
     // Realtime core
     static async Task CoreColdRequest()
     {

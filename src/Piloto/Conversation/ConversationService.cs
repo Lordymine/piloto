@@ -205,6 +205,12 @@ internal sealed partial class ConversationService : PilotService
             // The bar shows what the Piloto says, unless the agent's own lines are on screen.
             if (!AgentBusy && Actions.Proposal == null) Status = text;
         },
+        BoardInput = text => mine() && Actions.Proposal == null && Actions.Driver.BoardCommand(text),
+        PointRequested = label =>
+        {
+            if (mine() && !AgentBusy && !Actions.WorkPending)
+                _ = RunAgentGoal("Aponte para " + label, null, CancellationToken.None, pointingOnly: true);
+        },
         Heard = _ => { if (mine()) voiceActiveAt = Environment.TickCount64; },
         Error = message => { if (mine()) EndConversation(message); },
         Command = command =>

@@ -48,6 +48,7 @@ internal sealed class DragHandler : StepHandler
     /// <inheritdoc/>
     internal override async Task<bool> ExecuteAsync(Step step, Before before, ActionContext context)
     {
+        using var pin = context.Desktop.PinPointer(context.Physical(step.x!.Value, step.y!.Value));
         // As for a click: the start is compared before the pointer reaches it.
         if (!context.LocalOnly) await context.Guard.Recheck(before, step);
         var points = new List<Point> { context.Physical(step.x!.Value, step.y!.Value) };

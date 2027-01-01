@@ -44,6 +44,16 @@ internal sealed partial class RealtimeLive
             case "response.output_text.delta":
                 if (Pending && Same(idDefined, id, e, "response_id")) cb.Status(reply += Concat(e, "delta"));
                 break;
+            case "response.output_audio.delta":
+                // Only the current response speaks: a late chunk of a cancelled one is dropped. The voice comes in
+                // base64 PCM16 chunks; a malformed chunk is dropped, never fatal.
+                // A response_id, when present, must be the current one; some events omit it.
+                if (cb.Speak != null && Pending && (!e.ContainsKey("response_id") || Same(idDefined, id, e, "response_id"))
+                    && Str(G(e, "delta")) is { Length: > 0 } audio)
+                {
+                    try { cb.Speak(Convert.FromBase64String(audio)); } catch (FormatException) { }
+                }
+                break;
             case "response.done":
                 await ResponseDone(e);
                 break;
@@ -63,6 +73,8 @@ internal sealed partial class RealtimeLive
             cb.Arm?.Invoke();
             var hint = cb.Observe == null ? null : await Js.Await(cb.Observe(preview.Frame));
             if (Closed || g != Generation) return;
+            // The last capture of this conversation, reusable after a quiet batch.
+            lastUrl = preview.Frame; lastHint = hint;
             if (!string.IsNullOrEmpty(hint))
                 Send("conversation.item.create", new JsonObject { ["item"] =
                     new JsonObject { ["type"] = "message", ["role"] = "user",
